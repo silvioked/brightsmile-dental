@@ -10,7 +10,8 @@ use PDO;
 use RuntimeException;
 
 /**
- * Appointment Reservation & Conflict-Prevention Engine.
+ * Multi-Branch Appointment Reservation & Conflict-Prevention Engine.
+ * Each branch maintains its own separate services, doctors, patients, and appointments.
  */
 final class Appointment
 {
@@ -23,56 +24,82 @@ final class Appointment
     }
 
     /**
-     * Fetch all active dental services.
+     * Fetch all active clinic branches (e.g., Place A, Place B).
      */
-    public function getActiveServices(): array
+    public function getBranches(): array
     {
         $stmt = $this->pdo->query('
-            SELECT id, name, description, duration_minutes, price
-            FROM services
+            SELECT id, code, name, location
+            FROM branches
             WHERE is_active = 1
+            ORDER BY id ASC
+        ');
+        return $stmt->fetchAll();
+    }
+
+    /**
+     * Fetch active dental services isolated by branch.
+     */
+    public function getActiveServices(int $branchId = 1): array
+    {
+        $stmt = $this->pdo->prepare('
+            SELECT id, branch_id, name, description, duration_minutes, price
+            FROM services
+            WHERE is_active = 1 AND branch_id = :branch_id
             ORDER BY name ASC
         ');
+        $stmt->execute([':branch_id' => $branchId]);
         return $stmt->fetchAll();
     }
 
     /**
-     * Fetch all active dentists.
+     * Fetch active dentists isolated by branch.
      */
-    public function getActiveDentists(): array
+    public function getActiveDentists(int $branchId = 1): array
     {
         $stmt = $this->pdo->prepare('
-            SELECT u.id, u.first_name, u.last_name, u.specialization, u.license_number
+            SELECT u.id, u.branch_id, u.first_name, u.last_name, u.specialization, u.license_number
             FROM users u
             INNER JOIN roles r ON u.role_id = r.id
-            WHERE r.slug = :role AND u.is_active = 1
+            WHERE r.slug = :role AND u.is_active = 1 AND u.branch_id = :branch_id
             ORDER BY u.last_name ASC
         ');
-        $stmt->execute([':role' => 'dentist']);
+        $stmt->execute([
+            ':role'      => 'dentist',
+            ':branch_id' => $branchId,
+        ]);
         return $stmt->fetchAll();
     }
 
     /**
-     * Fetch all active patients (for Receptionist walk-in booking).
+     * Fetch active patients isolated by branch (for Receptionist walk-in booking).
      */
-    public function getActivePatients(): array
+    public function getActivePatients(int $branchId = 1): array
     {
         $stmt = $this->pdo->prepare('
-            SELECT u.id, u.first_name, u.last_name, u.email, u.phone
+            SELECT u.id, u.branch_id, u.first_name, u.last_name, u.email, u.phone
             FROM users u
             INNER JOIN roles r ON u.role_id = r.id
-            WHERE r.slug = :role AND u.is_active = 1
+            WHERE r.slug = :role AND u.is_active = 1 AND u.branch_id = :branch_id
             ORDER BY u.last_name ASC, u.first_name ASC
         ');
-        $stmt->execute([':role' => 'client']);
+        $stmt->execute([
+            ':role'      => 'client',
+            ':branch_id' => $branchId,
+        ]);
         return $stmt->fetchAll();
     }
 
     /**
-     * Compute available time slots for a given dentist, service, and date.
+     * Compute available time slots for a given dentist, service, and date within a branch.
      */
-    public function getAvailableSlots(int $dentistId, int $serviceId, string $date, ?int $excludeAppointmentId = null): array
-    {
+    public function getAvailableSlots(
+        int $dentistId,
+        int $serviceId,
+        string $date,
+        ?int $excludeAppointmentId = null,
+        ?int $branchId = null
+    ): array {
         $dateObj = DateTimeImmutable::createFromFormat('Y-m-d', $date);
         if (!$dateObj || $dateObj->format('Y-m-d') !== $date) {
             throw new RuntimeException('Invalid date format.');
@@ -83,15 +110,30 @@ final class Appointment
             return [];
         }
 
-        $serviceStmt = $this->pdo->prepare('
-            SELECT duration_minutes FROM services WHERE id = :id AND is_active = 1 LIMIT 1
-        ');
-        $serviceStmt->execute([':id' => $serviceId]);
+        $serviceSql = 'SELECT duration_minutes, branch_id FROM services WHERE id = :id AND is_active = 1';
+        $serviceParams = [':id' => $serviceId];
+        if ($branchId !== null) {
+            $serviceSql .= ' AND branch_id = :branch_id';
+            $serviceParams[':branch_id'] = $branchId;
+        }
+        $serviceSql .= ' LIMIT 1';
+
+        $serviceStmt = $this->pdo->prepare($serviceSql);
+        $serviceStmt->execute($serviceParams);
         $service = $serviceStmt->fetch();
         if (!$service) {
-            throw new RuntimeException('Selected dental service does not exist or is inactive.');
+            throw new RuntimeException('Selected dental service does not exist in this branch.');
         }
         $durationMinutes = (int) $service['duration_minutes'];
+
+        // Verify dentist belongs to the same branch
+        if ($branchId !== null) {
+            $docStmt = $this->pdo->prepare('SELECT id FROM users WHERE id = :id AND branch_id = :branch_id AND is_active = 1 LIMIT 1');
+            $docStmt->execute([':id' => $dentistId, ':branch_id' => $branchId]);
+            if (!$docStmt->fetch()) {
+                throw new RuntimeException('Selected dentist is not assigned to this branch.');
+            }
+        }
 
         $dayOfWeek = (int) $dateObj->format('w');
         $schedStmt = $this->pdo->prepare('
@@ -186,7 +228,7 @@ final class Appointment
     }
 
     /**
-     * Atomically reserve an appointment using InnoDB row locking (SELECT ... FOR UPDATE).
+     * Atomically reserve an appointment within a specific branch using InnoDB/Postgres row locking.
      */
     public function createAppointment(
         int $patientId,
@@ -196,7 +238,8 @@ final class Appointment
         string $startTime,
         string $bookingType = 'Online',
         ?string $patientNotes = null,
-        ?int $managedBy = null
+        ?int $managedBy = null,
+        int $branchId = 1
     ): array {
         $dateObj = DateTimeImmutable::createFromFormat('Y-m-d', $appointmentDate);
         if (!$dateObj || $dateObj->format('Y-m-d') !== $appointmentDate) {
@@ -211,14 +254,25 @@ final class Appointment
         try {
             $this->pdo->beginTransaction();
 
+            // Verify service belongs to this branch
             $svcStmt = $this->pdo->prepare('
-                SELECT duration_minutes FROM services WHERE id = :id AND is_active = 1 LIMIT 1
+                SELECT duration_minutes FROM services WHERE id = :id AND branch_id = :branch_id AND is_active = 1 LIMIT 1
             ');
-            $svcStmt->execute([':id' => $serviceId]);
+            $svcStmt->execute([':id' => $serviceId, ':branch_id' => $branchId]);
             $service = $svcStmt->fetch();
             if (!$service) {
                 $this->pdo->rollBack();
-                return ['success' => false, 'message' => 'Selected service is unavailable.'];
+                return ['success' => false, 'message' => 'Selected service is unavailable in this branch.'];
+            }
+
+            // Verify dentist belongs to this branch
+            $docStmt = $this->pdo->prepare('
+                SELECT id FROM users WHERE id = :id AND branch_id = :branch_id AND is_active = 1 LIMIT 1
+            ');
+            $docStmt->execute([':id' => $dentistId, ':branch_id' => $branchId]);
+            if (!$docStmt->fetch()) {
+                $this->pdo->rollBack();
+                return ['success' => false, 'message' => 'Selected dentist is not assigned to this branch.'];
             }
 
             $startMinutes = self::timeToMinutes($normalizedStartTime);
@@ -313,18 +367,19 @@ final class Appointment
             }
 
             $referenceCode = sprintf(
-                'APT-%s-%s',
+                'APT-B%d-%s-%s',
+                $branchId,
                 $dateObj->format('Ymd'),
                 strtoupper(bin2hex(random_bytes(2)))
             );
 
             $insertStmt = $this->pdo->prepare('
                 INSERT INTO appointments (
-                    reference_code, patient_id, dentist_id, service_id,
+                    branch_id, reference_code, patient_id, dentist_id, service_id,
                     appointment_date, start_time, end_time, status,
                     booking_type, patient_notes, managed_by
                 ) VALUES (
-                    :reference_code, :patient_id, :dentist_id, :service_id,
+                    :branch_id, :reference_code, :patient_id, :dentist_id, :service_id,
                     :appointment_date, :start_time, :end_time, :status,
                     :booking_type, :patient_notes, :managed_by
                 )
@@ -333,6 +388,7 @@ final class Appointment
             $initialStatus = ($bookingType === 'Walk-In') ? 'Confirmed' : 'Pending';
 
             $insertStmt->execute([
+                ':branch_id'        => $branchId,
                 ':reference_code'   => $referenceCode,
                 ':patient_id'       => $patientId,
                 ':dentist_id'       => $dentistId,
@@ -368,7 +424,7 @@ final class Appointment
     }
 
     /**
-     * Update appointment status (Confirm, Complete, Cancel) or Reschedule with conflict check.
+     * Update appointment status (Confirm, Complete, Cancel) or Reschedule with branch & conflict check.
      */
     public function updateStatusOrReschedule(
         int $appointmentId,
@@ -376,7 +432,8 @@ final class Appointment
         int $managedByUserId,
         ?string $newDate = null,
         ?string $newStartTime = null,
-        ?string $cancellationReason = null
+        ?string $cancellationReason = null,
+        ?int $branchId = null
     ): array {
         $allowedStatuses = ['Pending', 'Confirmed', 'Rescheduled', 'Completed', 'Cancelled'];
         if (!in_array($newStatus, $allowedStatuses, true)) {
@@ -386,27 +443,32 @@ final class Appointment
         try {
             $this->pdo->beginTransaction();
 
-            $aptStmt = $this->pdo->prepare('
+            $sql = '
                 SELECT a.*, s.duration_minutes
                 FROM appointments a
                 INNER JOIN services s ON a.service_id = s.id
                 WHERE a.id = :id
-                LIMIT 1
-                FOR UPDATE
-            ');
-            $aptStmt->execute([':id' => $appointmentId]);
+            ';
+            $params = [':id' => $appointmentId];
+            if ($branchId !== null) {
+                $sql .= ' AND a.branch_id = :branch_id';
+                $params[':branch_id'] = $branchId;
+            }
+            $sql .= ' LIMIT 1 FOR UPDATE';
+
+            $aptStmt = $this->pdo->prepare($sql);
+            $aptStmt->execute($params);
             $apt = $aptStmt->fetch();
 
             if (!$apt) {
                 $this->pdo->rollBack();
-                return ['success' => false, 'message' => 'Appointment not found.'];
+                return ['success' => false, 'message' => 'Appointment not found in this branch.'];
             }
 
             $targetDate      = $apt['appointment_date'];
             $targetStartTime = $apt['start_time'];
             $targetEndTime   = $apt['end_time'];
 
-            // If rescheduling, validate new date/time and check conflicts
             if ($newStatus === 'Rescheduled' && $newDate !== null && $newStartTime !== null && $newDate !== '' && $newStartTime !== '') {
                 $dateObj = DateTimeImmutable::createFromFormat('Y-m-d', $newDate);
                 if (!$dateObj || $dateObj->format('Y-m-d') !== $newDate) {
@@ -420,7 +482,6 @@ final class Appointment
                 $endMins         = $startMins + (int) $apt['duration_minutes'];
                 $targetEndTime   = self::minutesToTime($endMins);
 
-                // Check dentist conflict excluding the current appointment ID
                 $conflictStmt = $this->pdo->prepare("
                     SELECT id
                     FROM appointments
@@ -479,9 +540,9 @@ final class Appointment
     }
 
     /**
-     * Fetch appointments for a specific patient.
+     * Fetch appointments for a specific patient within their branch.
      */
-    public function getPatientAppointments(int $patientId): array
+    public function getPatientAppointments(int $patientId, int $branchId = 1): array
     {
         $stmt = $this->pdo->prepare("
             SELECT a.id, a.reference_code, a.appointment_date, a.start_time, a.end_time,
@@ -491,17 +552,20 @@ final class Appointment
             FROM appointments a
             INNER JOIN services s ON a.service_id = s.id
             INNER JOIN users d ON a.dentist_id = d.id
-            WHERE a.patient_id = :patient_id
+            WHERE a.patient_id = :patient_id AND a.branch_id = :branch_id
             ORDER BY a.appointment_date DESC, a.start_time DESC
         ");
-        $stmt->execute([':patient_id' => $patientId]);
+        $stmt->execute([
+            ':patient_id' => $patientId,
+            ':branch_id'  => $branchId,
+        ]);
         return $stmt->fetchAll();
     }
 
     /**
-     * Fetch all clinic appointments for Receptionist / Admin (with optional status or date filters).
+     * Fetch clinic appointments isolated by branch for Receptionist / Admin.
      */
-    public function getAllAppointments(?string $statusFilter = null, ?string $dateFilter = null): array
+    public function getAllAppointments(?string $statusFilter = null, ?string $dateFilter = null, int $branchId = 1): array
     {
         $sql = "
             SELECT a.id, a.reference_code, a.appointment_date, a.start_time, a.end_time,
@@ -514,9 +578,9 @@ final class Appointment
             INNER JOIN services s ON a.service_id = s.id
             INNER JOIN users p ON a.patient_id = p.id
             INNER JOIN users d ON a.dentist_id = d.id
-            WHERE 1=1
+            WHERE a.branch_id = :branch_id
         ";
-        $params = [];
+        $params = [':branch_id' => $branchId];
 
         if (!empty($statusFilter)) {
             $sql .= ' AND a.status = :status';
@@ -534,9 +598,9 @@ final class Appointment
     }
 
     /**
-     * Fetch a specific dentist's schedule of appointments.
+     * Fetch a specific dentist's schedule of appointments within their branch.
      */
-    public function getDentistAppointments(int $dentistId, ?string $dateFilter = null): array
+    public function getDentistAppointments(int $dentistId, ?string $dateFilter = null, int $branchId = 1): array
     {
         $sql = "
             SELECT a.id, a.reference_code, a.patient_id, a.appointment_date, a.start_time, a.end_time,
@@ -550,9 +614,13 @@ final class Appointment
             INNER JOIN users p ON a.patient_id = p.id
             LEFT JOIN treatment_records tr ON tr.appointment_id = a.id
             WHERE a.dentist_id = :dentist_id
+              AND a.branch_id = :branch_id
               AND a.status != 'Cancelled'
         ";
-        $params = [':dentist_id' => $dentistId];
+        $params = [
+            ':dentist_id' => $dentistId,
+            ':branch_id'  => $branchId,
+        ];
 
         if (!empty($dateFilter)) {
             $sql .= ' AND a.appointment_date = :date';

@@ -48,8 +48,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
 $dateFilter    = trim((string) ($_GET['date'] ?? ''));
 $patientIdHist = filter_input(INPUT_GET, 'patient_id', FILTER_VALIDATE_INT);
+$branchId      = (int) ($currentUser['branch_id'] ?? 1);
 
-$schedule       = $appointmentModel->getDentistAppointments($dentistId, $dateFilter ?: null);
+$schedule       = $appointmentModel->getDentistAppointments($dentistId, $dateFilter ?: null, $branchId);
 $patientHistory = $patientIdHist ? $treatmentModel->getPatientHistory($patientIdHist) : [];
 $activeNav      = ($dateFilter === date('Y-m-d')) ? 'today' : ($patientIdHist ? 'history' : 'schedule');
 ?>

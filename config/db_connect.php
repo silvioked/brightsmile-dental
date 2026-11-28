@@ -6,10 +6,12 @@ namespace App\Config;
 use PDO;
 use PDOException;
 use RuntimeException;
+use Throwable;
 
 /**
  * Secure Singleton Database Connection using PDO.
- * Supports both Local XAMPP (MySQL) and Supabase / Vercel (PostgreSQL).
+ * Supports both Local XAMPP (MySQL) and Supabase / Vercel (PostgreSQL),
+ * with automatic idempotent multi-branch schema migration.
  */
 final class Database
 {
@@ -42,7 +44,7 @@ final class Database
     }
 
     /**
-     * Parse a PostgreSQL URI safely even when the password contains special characters (@, #, !, brackets, etc.).
+     * Parse a PostgreSQL URI safely even when the password contains special characters.
      */
     private static function parsePostgresUri(string $uri): ?array
     {
@@ -52,7 +54,6 @@ final class Database
             return null;
         }
 
-        // Split credentials from host/path at the LAST '@' symbol
         $atPos = strrpos($cleaned, '@');
         if ($atPos === false) {
             return null;
@@ -65,7 +66,6 @@ final class Database
         if ($colonPos !== false) {
             $user = rawurldecode(substr($credentials, 0, $colonPos));
             $pass = rawurldecode(substr($credentials, $colonPos + 1));
-            // Strip accidental [ ] brackets if user pasted [YOUR-PASSWORD] with brackets around their password
             if (str_starts_with($pass, '[') && str_ends_with($pass, ']')) {
                 $pass = substr($pass, 1, -1);
             }
@@ -74,7 +74,6 @@ final class Database
             $pass = '';
         }
 
-        // Remove query string if present
         $qPos = strpos($hostAndPath, '?');
         if ($qPos !== false) {
             $hostAndPath = substr($hostAndPath, 0, $qPos);
@@ -156,13 +155,13 @@ final class Database
             $options = [
                 PDO::ATTR_ERRMODE            => PDO::ERRMODE_EXCEPTION,
                 PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                // Enable emulated prepares on PgBouncer/Supabase pooler so both port 5432 and 6543 work reliably
                 PDO::ATTR_EMULATE_PREPARES   => ($driver === 'pgsql'),
                 PDO::ATTR_STRINGIFY_FETCHES  => false,
             ];
 
             try {
                 self::$instance = new PDO($dsn, $user, $pass, $options);
+                self::ensureMultiBranchSchema(self::$instance, $driver);
             } catch (PDOException $e) {
                 error_log('[Database Connection Error]: ' . $e->getMessage());
                 http_response_code(500);
@@ -174,5 +173,125 @@ final class Database
         }
 
         return self::$instance;
+    }
+
+    /**
+     * Automatically migrate existing single-branch databases to Multi-Branch (Place A, Place B, etc.)
+     * with isolated users, services, and appointments per branch.
+     */
+    private static function ensureMultiBranchSchema(PDO $pdo, string $driver): void
+    {
+        try {
+            // Fast check: if branches table already exists and has rows, skip migration
+            $check = $pdo->query('SELECT COUNT(*) FROM branches');
+            if ($check && (int) $check->fetchColumn() > 0) {
+                return;
+            }
+        } catch (Throwable $e) {
+            // Table does not exist yet — proceed with migration
+        }
+
+        try {
+            if ($driver === 'pgsql') {
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS branches (
+                        id SERIAL PRIMARY KEY,
+                        code VARCHAR(32) NOT NULL UNIQUE,
+                        name VARCHAR(100) NOT NULL,
+                        location VARCHAR(191) DEFAULT NULL,
+                        is_active SMALLINT NOT NULL DEFAULT 1,
+                        created_at TIMESTAMPTZ DEFAULT CURRENT_TIMESTAMP
+                    )
+                ");
+                $pdo->exec("
+                    INSERT INTO branches (id, code, name, location, is_active) VALUES
+                    (1, 'PLACE-A', 'Place A — Main Downtown Branch', 'Downtown Medical Center, Bldg A', 1),
+                    (2, 'PLACE-B', 'Place B — North Plaza Branch', 'North City Mall, 3rd Floor Clinic', 1)
+                    ON CONFLICT (code) DO NOTHING
+                ");
+                $pdo->exec("SELECT setval(pg_get_serial_sequence('branches', 'id'), (SELECT GREATEST(MAX(id), 2) FROM branches))");
+
+                $pdo->exec("ALTER TABLE users ADD COLUMN IF NOT EXISTS branch_id INTEGER NOT NULL DEFAULT 1");
+                $pdo->exec("ALTER TABLE services ADD COLUMN IF NOT EXISTS branch_id INTEGER NOT NULL DEFAULT 1");
+                $pdo->exec("ALTER TABLE appointments ADD COLUMN IF NOT EXISTS branch_id INTEGER NOT NULL DEFAULT 1");
+                $pdo->exec("ALTER TABLE services DROP CONSTRAINT IF EXISTS services_name_key");
+            } else {
+                $pdo->exec("
+                    CREATE TABLE IF NOT EXISTS `branches` (
+                        `id` INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+                        `code` VARCHAR(32) NOT NULL UNIQUE,
+                        `name` VARCHAR(100) NOT NULL,
+                        `location` VARCHAR(191) DEFAULT NULL,
+                        `is_active` TINYINT(1) NOT NULL DEFAULT 1,
+                        `created_at` TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+                    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+                ");
+                $pdo->exec("
+                    INSERT IGNORE INTO `branches` (`id`, `code`, `name`, `location`, `is_active`) VALUES
+                    (1, 'PLACE-A', 'Place A — Main Downtown Branch', 'Downtown Medical Center, Bldg A', 1),
+                    (2, 'PLACE-B', 'Place B — North Plaza Branch', 'North City Mall, 3rd Floor Clinic', 1)
+                ");
+
+                try { $pdo->exec("ALTER TABLE `users` ADD COLUMN `branch_id` INT UNSIGNED NOT NULL DEFAULT 1"); } catch (Throwable $e) {}
+                try { $pdo->exec("ALTER TABLE `services` ADD COLUMN `branch_id` INT UNSIGNED NOT NULL DEFAULT 1"); } catch (Throwable $e) {}
+                try { $pdo->exec("ALTER TABLE `appointments` ADD COLUMN `branch_id` INT UNSIGNED NOT NULL DEFAULT 1"); } catch (Throwable $e) {}
+                try { $pdo->exec("ALTER TABLE `services` DROP INDEX `name`"); } catch (Throwable $e) {}
+            }
+
+            // Assign Dr. Marcus Santos (user id 3) to Place B (branch_id = 2) so Place B has its own isolated doctor
+            $pdo->exec("UPDATE users SET branch_id = 2 WHERE id = 3");
+
+            // Seed isolated demo Staff & Patient for Place B (branch_id = 2) if not already present
+            $defaultHash = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'; // password
+            $checkStaffB = $pdo->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
+            $checkStaffB->execute([':email' => 'frontdesk.b@dentalclinic.local']);
+            if (!$checkStaffB->fetch()) {
+                $insUser = $pdo->prepare('
+                    INSERT INTO users (role_id, branch_id, first_name, last_name, email, phone, password_hash)
+                    VALUES (:role_id, 2, :first_name, :last_name, :email, :phone, :hash)
+                ');
+                $insUser->execute([
+                    ':role_id'    => 3,
+                    ':first_name' => 'Bianca',
+                    ':last_name'  => 'Lim',
+                    ':email'      => 'frontdesk.b@dentalclinic.local',
+                    ':phone'      => '+639170000014',
+                    ':hash'       => $defaultHash,
+                ]);
+                $insUser->execute([
+                    ':role_id'    => 4,
+                    ':first_name' => 'Maria',
+                    ':last_name'  => 'Clara',
+                    ':email'      => 'patient.b@dentalclinic.local',
+                    ':phone'      => '+639170000015',
+                    ':hash'       => $defaultHash,
+                ]);
+            }
+
+            // Seed isolated dental services for Place B (branch_id = 2) if none exist yet
+            $checkSvcB = $pdo->query('SELECT COUNT(*) FROM services WHERE branch_id = 2');
+            if ($checkSvcB && (int) $checkSvcB->fetchColumn() === 0) {
+                $insSvc = $pdo->prepare('
+                    INSERT INTO services (branch_id, name, description, duration_minutes, price, is_active)
+                    VALUES (2, :name, :desc, :dur, :price, 1)
+                ');
+                $branchBServices = [
+                    ['Oral Prophylaxis & Fluoride', 'Deep ultrasonic scaling with fluoride varnish at Place B.', 45, 1650.00],
+                    ['Surgical Wisdom Tooth Extraction', 'Minor oral surgery for impacted third molars.', 60, 4500.00],
+                    ['Root Canal Therapy (Endodontics)', 'Specialized canal cleaning and obturation.', 90, 6800.00],
+                    ['Cosmetic Laser Teeth Whitening', 'In-office LED chairside whitening session.', 60, 5500.00],
+                ];
+                foreach ($branchBServices as [$sName, $sDesc, $sDur, $sPrice]) {
+                    $insSvc->execute([
+                        ':name'  => $sName,
+                        ':desc'  => $sDesc,
+                        ':dur'   => $sDur,
+                        ':price' => $sPrice,
+                    ]);
+                }
+            }
+        } catch (Throwable $e) {
+            error_log('[Multi-Branch Auto-Migration Warning]: ' . $e->getMessage());
+        }
     }
 }

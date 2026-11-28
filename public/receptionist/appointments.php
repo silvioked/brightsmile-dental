@@ -18,6 +18,7 @@ AuthMiddleware::requireCsrfOnPost();
 
 $appointmentModel = new Appointment();
 $currentUser = $_SESSION['user'];
+$branchId = (int) ($currentUser['branch_id'] ?? 1);
 $feedback = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -37,7 +38,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (int) $currentUser['id'],
                 $newDate ?: null,
                 $newTime ?: null,
-                $cancelReason ?: null
+                $cancelReason ?: null,
+                $branchId
             );
         }
     } elseif ($action === 'walk_in') {
@@ -57,7 +59,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $startTime,
                 'Walk-In',
                 $notes,
-                (int) $currentUser['id']
+                (int) $currentUser['id'],
+                $branchId
             );
         } else {
             $feedback = ['success' => false, 'message' => 'Please complete all required Walk-In fields.'];
@@ -68,10 +71,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 $statusFilter = trim((string) ($_GET['status'] ?? ''));
 $dateFilter   = trim((string) ($_GET['date'] ?? ''));
 
-$appointments = $appointmentModel->getAllAppointments($statusFilter ?: null, $dateFilter ?: null);
-$patients     = $appointmentModel->getActivePatients();
-$services     = $appointmentModel->getActiveServices();
-$dentists     = $appointmentModel->getActiveDentists();
+$appointments = $appointmentModel->getAllAppointments($statusFilter ?: null, $dateFilter ?: null, $branchId);
+$patients     = $appointmentModel->getActivePatients($branchId);
+$services     = $appointmentModel->getActiveServices($branchId);
+$dentists     = $appointmentModel->getActiveDentists($branchId);
 
 $activeNav = $statusFilter === 'Pending' ? 'pending' : ($statusFilter === 'Confirmed' ? 'confirmed' : 'queue');
 ?>
@@ -266,7 +269,12 @@ $activeNav = $statusFilter === 'Pending' ? 'pending' : ($statusFilter === 'Confi
                         <input type="hidden" name="action" value="walk_in">
 
                         <div>
-                            <label class="block text-xs font-bold uppercase tracking-wider text-slate-600 mb-1.5">Registered Patient</label>
+                            <div class="flex justify-between items-center mb-1.5">
+                                <label class="block text-xs font-bold uppercase tracking-wider text-slate-600">Registered Patient</label>
+                                <a href="<?= Security::escape(Security::url('/register.php')) ?>" class="text-xs font-bold text-teal-600 hover:underline">
+                                    + New Patient Account
+                                </a>
+                            </div>
                             <select name="patient_id" required class="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-3.5 py-2.5">
                                 <option value="">-- Select Patient --</option>
                                 <?php foreach ($patients as $p): ?>

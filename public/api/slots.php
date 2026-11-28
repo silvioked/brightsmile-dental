@@ -33,8 +33,9 @@ if (!$dentistId || !$serviceId || $date === '') {
 }
 
 try {
+    $branchId = (int) ($_SESSION['user']['branch_id'] ?? 1);
     $appointmentModel = new Appointment();
-    $slots = $appointmentModel->getAvailableSlots($dentistId, $serviceId, $date);
+    $slots = $appointmentModel->getAvailableSlots($dentistId, $serviceId, $date, null, $branchId);
 
     echo json_encode([
         'success' => true,

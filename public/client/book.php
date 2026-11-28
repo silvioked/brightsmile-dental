@@ -15,6 +15,7 @@ AuthMiddleware::requireCsrfOnPost();
 
 $appointmentModel = new Appointment();
 $currentUser = $_SESSION['user'];
+$branchId = (int) ($currentUser['branch_id'] ?? 1);
 $feedback = null;
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
@@ -34,14 +35,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             $date,
             $startTime,
             'Online',
-            $notes
+            $notes,
+            null,
+            $branchId
         );
     }
 }
 
-$services = $appointmentModel->getActiveServices();
-$dentists = $appointmentModel->getActiveDentists();
-$myAppointments = $appointmentModel->getPatientAppointments((int) $currentUser['id']);
+$services = $appointmentModel->getActiveServices($branchId);
+$dentists = $appointmentModel->getActiveDentists($branchId);
+$myAppointments = $appointmentModel->getPatientAppointments((int) $currentUser['id'], $branchId);
 $activeNav = 'book';
 ?>
 <!DOCTYPE html>

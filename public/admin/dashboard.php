@@ -13,13 +13,51 @@ AuthMiddleware::requireRole([AuthMiddleware::ROLE_ADMIN]);
 AuthMiddleware::requireCsrfOnPost();
 
 $pdo = Database::getConnection();
-$currentUser = $_SESSION['user'];
 $feedback = null;
+
+// Allow Admin to switch active branch via GET or POST
+$switchBranchId = filter_input(INPUT_GET, 'switch_branch', FILTER_VALIDATE_INT)
+    ?: filter_input(INPUT_POST, 'switch_branch', FILTER_VALIDATE_INT);
+if ($switchBranchId) {
+    AuthMiddleware::switchBranch($switchBranchId);
+}
+
+$currentUser = $_SESSION['user'];
+$branchId    = (int) ($currentUser['branch_id'] ?? 1);
+$branchName  = $currentUser['branch_name'] ?? 'Place A — Main Downtown Branch';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
 
-    if ($action === 'add_service') {
+    if ($action === 'add_branch') {
+        $code     = strtoupper(trim((string) ($_POST['code'] ?? '')));
+        $name     = trim((string) ($_POST['name'] ?? ''));
+        $location = trim((string) ($_POST['location'] ?? ''));
+
+        if ($code !== '' && $name !== '') {
+            try {
+                $stmt = $pdo->prepare('
+                    INSERT INTO branches (code, name, location, is_active)
+                    VALUES (:code, :name, :location, 1)
+                ');
+                $stmt->execute([
+                    ':code'     => $code,
+                    ':name'     => $name,
+                    ':location' => $location ?: null,
+                ]);
+                $newBranchId = (int) $pdo->lastInsertId();
+                AuthMiddleware::switchBranch($newBranchId);
+                $currentUser = $_SESSION['user'];
+                $branchId    = (int) $currentUser['branch_id'];
+                $branchName  = $currentUser['branch_name'];
+                $feedback = ['success' => true, 'message' => "New branch '{$name}' created and set as active branch."];
+            } catch (Throwable $e) {
+                $feedback = ['success' => false, 'message' => 'Could not create branch (Branch Code may already exist).'];
+            }
+        } else {
+            $feedback = ['success' => false, 'message' => 'Please provide a branch code and branch name.'];
+        }
+    } elseif ($action === 'add_service') {
         $name     = trim((string) ($_POST['name'] ?? ''));
         $desc     = trim((string) ($_POST['description'] ?? ''));
         $duration = filter_input(INPUT_POST, 'duration_minutes', FILTER_VALIDATE_INT);
@@ -27,16 +65,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 
         if ($name !== '' && $duration && $duration >= 15 && $price !== false && $price >= 0) {
             $stmt = $pdo->prepare('
-                INSERT INTO services (name, description, duration_minutes, price)
-                VALUES (:name, :description, :duration, :price)
+                INSERT INTO services (branch_id, name, description, duration_minutes, price)
+                VALUES (:branch_id, :name, :description, :duration, :price)
             ');
             $stmt->execute([
+                ':branch_id'   => $branchId,
                 ':name'        => $name,
                 ':description' => $desc ?: null,
                 ':duration'    => $duration,
                 ':price'       => $price,
             ]);
-            $feedback = ['success' => true, 'message' => "Service '{$name}' added successfully."];
+            $feedback = ['success' => true, 'message' => "Service '{$name}' added to {$branchName}."];
         } else {
             $feedback = ['success' => false, 'message' => 'Please provide valid service name, duration (>=15m), and price.'];
         }
@@ -50,15 +89,16 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         $license   = trim((string) ($_POST['license_number'] ?? ''));
         $spec      = trim((string) ($_POST['specialization'] ?? ''));
 
-        if ($roleId && in_array($roleId, [2, 3], true) && $firstName !== '' && $lastName !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($password) >= 8) {
+        if ($roleId && in_array($roleId, [2, 3, 4], true) && $firstName !== '' && $lastName !== '' && filter_var($email, FILTER_VALIDATE_EMAIL) && strlen($password) >= 8) {
             try {
                 $pdo->beginTransaction();
                 $stmt = $pdo->prepare('
-                    INSERT INTO users (role_id, first_name, last_name, email, phone, password_hash, license_number, specialization)
-                    VALUES (:role_id, :first_name, :last_name, :email, :phone, :password_hash, :license, :spec)
+                    INSERT INTO users (role_id, branch_id, first_name, last_name, email, phone, password_hash, license_number, specialization)
+                    VALUES (:role_id, :branch_id, :first_name, :last_name, :email, :phone, :password_hash, :license, :spec)
                 ');
                 $stmt->execute([
                     ':role_id'       => $roleId,
+                    ':branch_id'     => $branchId,
                     ':first_name'    => $firstName,
                     ':last_name'     => $lastName,
                     ':email'         => $email,
@@ -80,7 +120,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
 
                 $pdo->commit();
-                $feedback = ['success' => true, 'message' => "Account for {$firstName} {$lastName} created."];
+                $feedback = ['success' => true, 'message' => "Account for {$firstName} {$lastName} created under {$branchName}."];
             } catch (Throwable $e) {
                 if ($pdo->inTransaction()) {
                     $pdo->rollBack();
@@ -88,35 +128,50 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $feedback = ['success' => false, 'message' => 'Could not create account (Email may already be in use).'];
             }
         } else {
-            $feedback = ['success' => false, 'message' => 'Please complete all required staff fields (password min 8 chars).'];
+            $feedback = ['success' => false, 'message' => 'Please complete all required fields (password min 8 chars).'];
         }
     }
 }
 
-$stats = $pdo->query("
+$branches = $pdo->query('SELECT id, code, name, location FROM branches WHERE is_active = 1 ORDER BY id ASC')->fetchAll();
+
+// Branch-isolated KPI metrics
+$statsStmt = $pdo->prepare("
     SELECT
         COUNT(*) AS total_appointments,
         SUM(CASE WHEN status = 'Pending' THEN 1 ELSE 0 END) AS pending_count,
         SUM(CASE WHEN status = 'Confirmed' THEN 1 ELSE 0 END) AS confirmed_count,
         SUM(CASE WHEN status = 'Completed' THEN 1 ELSE 0 END) AS completed_count
     FROM appointments
-")->fetch();
+    WHERE branch_id = :branch_id
+");
+$statsStmt->execute([':branch_id' => $branchId]);
+$stats = $statsStmt->fetch();
 
-$revenue = $pdo->query("
+$revStmt = $pdo->prepare("
     SELECT COALESCE(SUM(s.price), 0) AS total_revenue
     FROM appointments a
     INNER JOIN services s ON a.service_id = s.id
-    WHERE a.status = 'Completed'
-")->fetchColumn();
+    WHERE a.status = 'Completed' AND a.branch_id = :branch_id
+");
+$revStmt->execute([':branch_id' => $branchId]);
+$revenue = $revStmt->fetchColumn();
 
-$services = $pdo->query('SELECT * FROM services ORDER BY name ASC')->fetchAll();
-$staffList = $pdo->query("
+$svcStmt = $pdo->prepare('SELECT * FROM services WHERE branch_id = :branch_id ORDER BY name ASC');
+$svcStmt->execute([':branch_id' => $branchId]);
+$services = $svcStmt->fetchAll();
+
+$staffStmt = $pdo->prepare("
     SELECT u.id, u.first_name, u.last_name, u.email, u.phone, u.specialization, u.is_active, r.name AS role_name
     FROM users u
     INNER JOIN roles r ON u.role_id = r.id
-    WHERE r.slug IN ('admin', 'dentist', 'receptionist')
+    WHERE (u.branch_id = :branch_id OR r.slug = 'admin')
+      AND r.slug IN ('admin', 'dentist', 'receptionist')
     ORDER BY r.id ASC, u.last_name ASC
-")->fetchAll();
+");
+$staffStmt->execute([':branch_id' => $branchId]);
+$staffList = $staffStmt->fetchAll();
+
 $activeNav = 'overview';
 ?>
 <!DOCTYPE html>
@@ -137,7 +192,7 @@ $activeNav = 'overview';
     <!-- Left Sidebar -->
     <?php require __DIR__ . '/../../views/layouts/sidebar.php'; ?>
 
-    <!-- Main Workspace Area (Scrolls independently while sidebar stays locked) -->
+    <!-- Main Workspace Area -->
     <div class="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto scroll-smooth">
         <!-- Top Workspace Header -->
         <header class="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 py-4 flex justify-between items-center gap-3">
@@ -147,15 +202,22 @@ $activeNav = 'overview';
                     ☰
                 </button>
                 <div class="truncate">
-                    <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">Executive Clinic Administration</h1>
-                    <p class="text-xs text-slate-500 hidden sm:block">Analytics, procedure catalog pricing, and staff account provisioning</p>
+                    <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">
+                        <?= Security::escape($branchName) ?>
+                    </h1>
+                    <p class="text-xs text-slate-500 hidden sm:block">Multi-Branch Administration — Data strictly isolated to the selected branch</p>
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-                <span class="hidden sm:inline-flex items-center gap-2 text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-3.5 py-1.5 rounded-full">
-                    <span>⚡</span>
-                    <span><?= date('l, M j, Y') ?></span>
-                </span>
+                <select onchange="window.location.href='?switch_branch=' + this.value"
+                        aria-label="Switch Active Branch"
+                        class="text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-300 px-3 py-2 rounded-xl focus:outline-none">
+                    <?php foreach ($branches as $b): ?>
+                        <option value="<?= (int) $b['id'] ?>" <?= ((int) $b['id'] === $branchId) ? 'selected' : '' ?>>
+                            📍 <?= Security::escape($b['name']) ?>
+                        </option>
+                    <?php endforeach; ?>
+                </select>
                 <a href="<?= Security::escape(Security::url('/logout.php')) ?>"
                    class="lg:hidden text-xs font-bold text-rose-600 bg-rose-50 border border-rose-200 px-3 py-2 rounded-xl">
                     Sign Out
@@ -171,11 +233,37 @@ $activeNav = 'overview';
                 </div>
             <?php endif; ?>
 
-            <!-- KPI Metric Cards -->
+            <!-- Multi-Branch Switcher & Branch Creator Bar -->
+            <section class="bg-white p-5 sm:p-6 rounded-3xl border border-slate-200/80 shadow-sm flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs font-extrabold uppercase tracking-wider text-slate-400 mr-2">Active Branch:</span>
+                    <?php foreach ($branches as $b): ?>
+                        <?php $isAct = ((int) $b['id'] === $branchId); ?>
+                        <a href="?switch_branch=<?= (int) $b['id'] ?>"
+                           class="px-3.5 py-2 rounded-xl text-xs font-bold border transition <?= $isAct ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100' ?>">
+                            📍 <?= Security::escape($b['name']) ?>
+                        </a>
+                    <?php endforeach; ?>
+                </div>
+
+                <details class="text-xs">
+                    <summary class="cursor-pointer font-extrabold text-teal-600 hover:underline">+ Add New Clinic Branch (e.g., Place C)</summary>
+                    <form method="POST" class="mt-3 flex flex-wrap items-center gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
+                        <?= Security::csrfField() ?>
+                        <input type="hidden" name="action" value="add_branch">
+                        <input type="text" name="code" placeholder="Code (PLACE-C)" required class="bg-white border border-slate-200 rounded-xl px-3 py-2">
+                        <input type="text" name="name" placeholder="Branch Name (Place C — South Branch)" required class="bg-white border border-slate-200 rounded-xl px-3 py-2">
+                        <input type="text" name="location" placeholder="Location / Address" class="bg-white border border-slate-200 rounded-xl px-3 py-2">
+                        <button type="submit" class="bg-teal-600 text-white font-bold px-4 py-2 rounded-xl hover:bg-teal-700">Create Branch</button>
+                    </form>
+                </details>
+            </section>
+
+            <!-- KPI Metric Cards (Scoped to Active Branch) -->
             <section id="overview" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
                 <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm flex items-center justify-between">
                     <div>
-                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Pending Requests</div>
+                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Pending</div>
                         <div class="text-3xl font-extrabold text-amber-600 mt-1"><?= (int) ($stats['pending_count'] ?? 0) ?></div>
                     </div>
                     <span class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl font-bold">⏳</span>
@@ -183,7 +271,7 @@ $activeNav = 'overview';
 
                 <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm flex items-center justify-between">
                     <div>
-                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Confirmed Visits</div>
+                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Confirmed</div>
                         <div class="text-3xl font-extrabold text-teal-600 mt-1"><?= (int) ($stats['confirmed_count'] ?? 0) ?></div>
                     </div>
                     <span class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl font-bold">📅</span>
@@ -191,7 +279,7 @@ $activeNav = 'overview';
 
                 <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm flex items-center justify-between">
                     <div>
-                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Completed Visits</div>
+                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Completed</div>
                         <div class="text-3xl font-extrabold text-slate-900 mt-1"><?= (int) ($stats['completed_count'] ?? 0) ?></div>
                     </div>
                     <span class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center text-xl font-bold">✓</span>
@@ -199,7 +287,7 @@ $activeNav = 'overview';
 
                 <div class="bg-gradient-to-br from-teal-600 to-cyan-700 text-white p-6 rounded-3xl shadow-lg shadow-teal-600/20 flex items-center justify-between">
                     <div>
-                        <div class="text-xs text-teal-100 uppercase font-extrabold tracking-wider">Completed Revenue</div>
+                        <div class="text-xs text-teal-100 uppercase font-extrabold tracking-wider">Branch Revenue</div>
                         <div class="text-3xl font-extrabold mt-1">₱<?= number_format((float) $revenue, 2) ?></div>
                     </div>
                     <span class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-xl font-bold">₱</span>
@@ -207,17 +295,17 @@ $activeNav = 'overview';
             </section>
 
             <div class="grid grid-cols-1 xl:grid-cols-12 gap-8">
-                <!-- Manage Dental Services -->
+                <!-- Manage Branch Dental Services -->
                 <section id="services" class="xl:col-span-6 bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6">
                     <div>
-                        <h2 class="text-lg font-extrabold text-slate-900">Dental Services & Pricing</h2>
-                        <p class="text-xs text-slate-500">Configure procedures, durations, and standard clinic rates</p>
+                        <h2 class="text-lg font-extrabold text-slate-900">Branch Dental Services &amp; Pricing</h2>
+                        <p class="text-xs text-slate-500">Procedures exclusively offered at <strong><?= Security::escape($branchName) ?></strong></p>
                     </div>
 
                     <form method="POST" class="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 text-sm">
                         <?= Security::csrfField() ?>
                         <input type="hidden" name="action" value="add_service">
-                        <div class="text-xs font-extrabold uppercase tracking-wider text-teal-700">+ Add Dental Procedure</div>
+                        <div class="text-xs font-extrabold uppercase tracking-wider text-teal-700">+ Add Procedure to This Branch</div>
                         <input type="text" name="name" placeholder="Procedure Name (e.g., Panoramic Dental X-Ray)" required
                                class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5">
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -229,7 +317,7 @@ $activeNav = 'overview';
                         <input type="text" name="description" placeholder="Short clinical description"
                                class="w-full bg-white border border-slate-200 rounded-xl px-3.5 py-2.5">
                         <button type="submit" class="bg-teal-600 text-white font-bold px-5 py-2.5 rounded-xl hover:bg-teal-700 shadow-sm transition">
-                            Save Procedure
+                            Save Branch Procedure
                         </button>
                     </form>
 
@@ -248,19 +336,20 @@ $activeNav = 'overview';
                     </div>
                 </section>
 
-                <!-- Manage Clinic Staff & Dentists -->
+                <!-- Manage Branch Staff & Dentists -->
                 <section id="staff" class="xl:col-span-6 bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm space-y-6">
                     <div>
-                        <h2 class="text-lg font-extrabold text-slate-900">Clinic Staff & Dentist Directory</h2>
-                        <p class="text-xs text-slate-500">Provision accounts with automatic Mon–Fri dentist schedules</p>
+                        <h2 class="text-lg font-extrabold text-slate-900">Branch Staff &amp; Dentist Directory</h2>
+                        <p class="text-xs text-slate-500">Accounts assigned to <strong><?= Security::escape($branchName) ?></strong></p>
                     </div>
 
                     <form method="POST" class="space-y-3 bg-slate-50 p-5 rounded-2xl border border-slate-200/80 text-sm">
                         <?= Security::csrfField() ?>
                         <input type="hidden" name="action" value="add_staff">
-                        <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">+ Provision Staff / Dentist Account</div>
+                        <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">+ Provision Account for This Branch</div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <select name="role_id" required class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 font-semibold">
+                                <option value="4">👤 Patient (Client)</option>
                                 <option value="2">🦷 Dentist</option>
                                 <option value="3">🗂 Receptionist / Staff</option>
                             </select>
@@ -279,7 +368,7 @@ $activeNav = 'overview';
                             <input type="text" name="specialization" placeholder="Specialization (Dentists)" class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5">
                         </div>
                         <button type="submit" class="bg-slate-900 text-white font-bold px-5 py-2.5 rounded-xl hover:bg-slate-800 shadow-sm transition">
-                            Create Staff Account
+                            Create Branch Account
                         </button>
                     </form>
 

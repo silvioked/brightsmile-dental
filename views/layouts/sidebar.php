@@ -22,17 +22,19 @@ $roleMeta = $roleLabels[$role] ?? $roleLabels['client'];
 $navItems = [];
 if ($role === 'admin') {
     $navItems = [
-        ['id' => 'overview',     'label' => 'Analytics Overview',   'icon' => '📊', 'href' => Security::url('/admin/dashboard.php#overview')],
-        ['id' => 'services',     'label' => 'Dental Services',      'icon' => '🦷', 'href' => Security::url('/admin/dashboard.php#services')],
-        ['id' => 'staff',        'label' => 'Staff & Dentists',     'icon' => '👥', 'href' => Security::url('/admin/dashboard.php#staff')],
-        ['id' => 'queue',        'label' => 'Appointment Queue',    'icon' => '🗂', 'href' => Security::url('/receptionist/appointments.php')],
+        ['id' => 'overview',         'label' => 'Analytics Overview',   'icon' => '📊', 'href' => Security::url('/admin/dashboard.php#overview')],
+        ['id' => 'services',         'label' => 'Dental Services',      'icon' => '🦷', 'href' => Security::url('/admin/dashboard.php#services')],
+        ['id' => 'staff',            'label' => 'Staff & Dentists',     'icon' => '👥', 'href' => Security::url('/admin/dashboard.php#staff')],
+        ['id' => 'register_patient', 'label' => 'Register Patient',     'icon' => '👤', 'href' => Security::url('/register.php')],
+        ['id' => 'queue',            'label' => 'Appointment Queue',    'icon' => '🗂', 'href' => Security::url('/receptionist/appointments.php')],
     ];
 } elseif ($role === 'receptionist') {
     $navItems = [
-        ['id' => 'queue',        'label' => 'Appointment Queue',    'icon' => '🗓', 'href' => Security::url('/receptionist/appointments.php#queue')],
-        ['id' => 'pending',      'label' => 'Pending Approvals',    'icon' => '⏳', 'href' => Security::url('/receptionist/appointments.php?status=Pending')],
-        ['id' => 'confirmed',    'label' => 'Confirmed Schedule',   'icon' => '✓',  'href' => Security::url('/receptionist/appointments.php?status=Confirmed')],
-        ['id' => 'walkin',       'label' => 'Walk-In Registration', 'icon' => '➕', 'href' => Security::url('/receptionist/appointments.php#walkin')],
+        ['id' => 'queue',            'label' => 'Appointment Queue',    'icon' => '🗓', 'href' => Security::url('/receptionist/appointments.php#queue')],
+        ['id' => 'pending',          'label' => 'Pending Approvals',    'icon' => '⏳', 'href' => Security::url('/receptionist/appointments.php?status=Pending')],
+        ['id' => 'confirmed',        'label' => 'Confirmed Schedule',   'icon' => '✓',  'href' => Security::url('/receptionist/appointments.php?status=Confirmed')],
+        ['id' => 'walkin',           'label' => 'Walk-In Registration', 'icon' => '➕', 'href' => Security::url('/receptionist/appointments.php#walkin')],
+        ['id' => 'register_patient', 'label' => 'Register Patient',     'icon' => '👤', 'href' => Security::url('/register.php')],
     ];
 } elseif ($role === 'dentist') {
     $navItems = [
@@ -48,6 +50,14 @@ if ($role === 'admin') {
 }
 ?>
 <!-- Mobile Backdrop Overlay -->
+<style>
+    /* Modern Thin Pill Scrollbars Across All Portals */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.45); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(13, 148, 136, 0.75); }
+    ::-webkit-scrollbar-button { display: none; }
+</style>
 <div id="sidebarBackdrop"
      onclick="toggleSidebar(false)"
      class="fixed inset-0 z-40 bg-slate-950/60 backdrop-blur-sm hidden lg:hidden transition-opacity"></div>
@@ -92,14 +102,18 @@ if ($role === 'admin') {
             <?php endforeach; ?>
         </div>
 
-        <!-- Security & Conflict-Engine Status Card -->
-        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-1.5">
-            <div class="flex items-center gap-2 text-xs font-bold text-teal-400">
+        <!-- Security & Branch Isolation Status Card -->
+        <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-2">
+            <div class="flex items-center gap-2 text-xs font-bold text-amber-300">
+                <span>📍</span>
+                <span class="truncate"><?= Security::escape($currentUser['branch_name'] ?? 'Place A — Main Branch') ?></span>
+            </div>
+            <div class="flex items-center gap-2 text-[11px] font-semibold text-teal-400">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-                <span>Conflict Guard Active</span>
+                <span>Branch Data Isolated &amp; Locked</span>
             </div>
             <p class="text-[11px] text-slate-400 leading-relaxed">
-                Real-time slot locking & RBAC session protection enabled.
+                All services, doctors, patients, and bookings are scoped to this branch.
             </p>
         </div>
     </div>

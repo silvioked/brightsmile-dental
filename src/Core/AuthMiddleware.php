@@ -23,19 +23,21 @@ final class AuthMiddleware
     ];
 
     /**
-     * Authenticate a user with email & password, mitigating brute-force and session fixation.
+     * Authenticate a user with email, password, and branch isolation check.
      */
-    public static function attemptLogin(string $email, string $password): array
+    public static function attemptLogin(string $email, string $password, int $selectedBranchId = 1): array
     {
         Security::initSecureSession();
         $pdo = Database::getConnection();
 
         $stmt = $pdo->prepare('
-            SELECT u.id, u.first_name, u.last_name, u.email, u.password_hash,
+            SELECT u.id, u.branch_id, u.first_name, u.last_name, u.email, u.password_hash,
                    u.is_active, u.failed_login_attempts, u.locked_until,
-                   r.slug AS role_slug
+                   r.slug AS role_slug,
+                   b.name AS user_branch_name, b.code AS user_branch_code
             FROM users u
             INNER JOIN roles r ON u.role_id = r.id
+            LEFT JOIN branches b ON u.branch_id = b.id
             WHERE u.email = :email
             LIMIT 1
         ');
@@ -62,16 +64,48 @@ final class AuthMiddleware
             return ['success' => false, 'message' => 'Your account has been deactivated. Please contact the clinic administrator.'];
         }
 
+        // Enforce Branch Isolation: Non-admin accounts can only sign in to their assigned branch
+        $userBranchId = (int) ($user['branch_id'] ?? 1);
+        if ($user['role_slug'] !== self::ROLE_ADMIN && $selectedBranchId > 0 && $userBranchId !== $selectedBranchId) {
+            $assignedBranch = $user['user_branch_name'] ?? ('Branch #' . $userBranchId);
+            return [
+                'success' => false,
+                'message' => "Branch Access Denied: This account belongs to '{$assignedBranch}'. Please switch to that branch to sign in.",
+            ];
+        }
+
+        // Resolve active branch metadata (Admins can sign into whichever branch they selected)
+        $activeBranchId = ($user['role_slug'] === self::ROLE_ADMIN && $selectedBranchId > 0)
+            ? $selectedBranchId
+            : $userBranchId;
+
+        $branchStmt = $pdo->prepare('SELECT id, code, name FROM branches WHERE id = :id AND is_active = 1 LIMIT 1');
+        $branchStmt->execute([':id' => $activeBranchId]);
+        $branch = $branchStmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$branch) {
+            $activeBranchId   = $userBranchId ?: 1;
+            $activeBranchName = $user['user_branch_name'] ?? 'Place A — Main Downtown Branch';
+            $activeBranchCode = $user['user_branch_code'] ?? 'PLACE-A';
+        } else {
+            $activeBranchId   = (int) $branch['id'];
+            $activeBranchName = $branch['name'];
+            $activeBranchCode = $branch['code'];
+        }
+
         $resetStmt = $pdo->prepare('UPDATE users SET failed_login_attempts = 0, locked_until = NULL WHERE id = :id');
         $resetStmt->execute([':id' => $user['id']]);
 
         session_regenerate_id(true);
 
         $_SESSION['user'] = [
-            'id'        => (int) $user['id'],
-            'name'      => $user['first_name'] . ' ' . $user['last_name'],
-            'email'     => $user['email'],
-            'role'      => $user['role_slug'],
+            'id'          => (int) $user['id'],
+            'name'        => $user['first_name'] . ' ' . $user['last_name'],
+            'email'       => $user['email'],
+            'role'        => $user['role_slug'],
+            'branch_id'   => $activeBranchId,
+            'branch_name' => $activeBranchName,
+            'branch_code' => $activeBranchCode,
         ];
         $_SESSION['last_activity'] = time();
         unset($_SESSION['csrf_token']);
@@ -82,6 +116,32 @@ final class AuthMiddleware
             'success'  => true,
             'redirect' => self::getDashboardUrl($user['role_slug']),
         ];
+    }
+
+    /**
+     * Allow an Administrator to switch their active branch context.
+     */
+    public static function switchBranch(int $newBranchId): bool
+    {
+        Security::initSecureSession();
+        if (empty($_SESSION['user']) || ($_SESSION['user']['role'] ?? '') !== self::ROLE_ADMIN) {
+            return false;
+        }
+
+        $pdo = Database::getConnection();
+        $stmt = $pdo->prepare('SELECT id, code, name FROM branches WHERE id = :id AND is_active = 1 LIMIT 1');
+        $stmt->execute([':id' => $newBranchId]);
+        $branch = $stmt->fetch(PDO::FETCH_ASSOC);
+
+        if (!$branch) {
+            return false;
+        }
+
+        $_SESSION['user']['branch_id']   = (int) $branch['id'];
+        $_SESSION['user']['branch_name'] = $branch['name'];
+        $_SESSION['user']['branch_code'] = $branch['code'];
+        Security::syncServerlessState();
+        return true;
     }
 
     /**
@@ -105,9 +165,10 @@ final class AuthMiddleware
 
         $pdo = Database::getConnection();
         $stmt = $pdo->prepare('
-            SELECT u.is_active, r.slug AS role_slug
+            SELECT u.is_active, u.branch_id, r.slug AS role_slug, b.name AS branch_name, b.code AS branch_code
             FROM users u
             INNER JOIN roles r ON u.role_id = r.id
+            LEFT JOIN branches b ON u.branch_id = b.id
             WHERE u.id = :id
             LIMIT 1
         ');
@@ -120,6 +181,13 @@ final class AuthMiddleware
         }
 
         $_SESSION['user']['role'] = $liveUser['role_slug'];
+
+        // Lock non-admin users strictly to their database branch_id
+        if ($liveUser['role_slug'] !== self::ROLE_ADMIN || empty($_SESSION['user']['branch_id'])) {
+            $_SESSION['user']['branch_id']   = (int) ($liveUser['branch_id'] ?? 1);
+            $_SESSION['user']['branch_name'] = $liveUser['branch_name'] ?? 'Place A — Main Downtown Branch';
+            $_SESSION['user']['branch_code'] = $liveUser['branch_code'] ?? 'PLACE-A';
+        }
 
         if (!in_array($liveUser['role_slug'], $allowedRoles, true)) {
             http_response_code(403);
