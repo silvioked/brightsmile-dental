@@ -88,15 +88,15 @@ $patients = $ptStmt->fetchAll();
     <!-- Main Workspace Area -->
     <div class="flex-1 flex flex-col min-w-0 h-screen overflow-y-auto scroll-smooth">
         <!-- Top Workspace Header -->
-        <header class="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 py-4 flex justify-between items-center gap-3">
-            <div class="flex items-center gap-3 min-w-0">
+        <header class="sticky top-0 z-20 bg-white/85 backdrop-blur-md border-b border-slate-200/80 px-4 sm:px-8 py-3.5 flex justify-between items-center gap-3">
+            <div class="flex items-center gap-3 flex-1 min-w-0">
                 <button type="button" onclick="toggleSidebar(true)" aria-label="Open menu"
-                        class="lg:hidden w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-lg flex-shrink-0">
+                        class="lg:hidden w-10 h-10 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 flex items-center justify-center font-bold text-lg flex-shrink-0 shadow-sm border border-slate-200/80">
                     ☰
                 </button>
-                <div class="truncate">
-                    <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">Patient Account Provisioning</h1>
-                    <p class="text-xs text-slate-500 hidden sm:block">Authorized Staff & Administrator portal for registering patient accounts</p>
+                <div class="min-w-0 flex-1">
+                    <h1 class="text-sm sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">Patient Account Provisioning</h1>
+                    <p class="text-xs text-slate-500 hidden sm:block truncate">Authorized Staff &amp; Administrator portal for registering patient accounts</p>
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
