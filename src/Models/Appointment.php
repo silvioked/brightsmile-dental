@@ -219,12 +219,76 @@ final class Appointment
                 $availableSlots[] = [
                     'start_time' => $startFormatted,
                     'end_time'   => $endFormatted,
+                    'is_booked'  => false,
+                    'label'      => date('g:i A', strtotime($startFormatted)) . ' - ' . date('g:i A', strtotime($endFormatted)),
+                ];
+            } else {
+                $startFormatted = self::minutesToTime($candidateStart);
+                $endFormatted   = self::minutesToTime($candidateEnd);
+                $availableSlots[] = [
+                    'start_time' => $startFormatted,
+                    'end_time'   => $endFormatted,
+                    'is_booked'  => true,
                     'label'      => date('g:i A', strtotime($startFormatted)) . ' - ' . date('g:i A', strtotime($endFormatted)),
                 ];
             }
         }
 
         return $availableSlots;
+    }
+
+    /**
+     * Return dates that are already booked or unavailable for the selected dentist/patient,
+     * plus the days of the week (0-6) when the dentist is off.
+     */
+    public function getUnavailableDates(int $dentistId, int $serviceId, int $branchId = 1, ?int $patientId = null): array
+    {
+        $todayStr = (new DateTimeImmutable('today'))->format('Y-m-d');
+
+        // 1. Determine which days of the week (0=Sun..6=Sat) the dentist works
+        $schedStmt = $this->pdo->prepare('
+            SELECT day_of_week
+            FROM dentist_schedules
+            WHERE dentist_id = :dentist_id AND is_available = 1
+        ');
+        $schedStmt->execute([':dentist_id' => $dentistId]);
+        $workingDays = array_map('intval', $schedStmt->fetchAll(PDO::FETCH_COLUMN));
+
+        $offDaysOfWeek = [];
+        for ($d = 0; $d <= 6; $d++) {
+            if (!in_array($d, $workingDays, true)) {
+                $offDaysOfWeek[] = $d;
+            }
+        }
+
+        // 2. Fetch dates from today onward that already have an active appointment booked
+        //    for this dentist OR for this patient so already-booked dates cannot be selected.
+        $sql = "
+            SELECT DISTINCT appointment_date
+            FROM appointments
+            WHERE appointment_date >= :today
+              AND status IN ('Pending', 'Confirmed', 'Rescheduled')
+              AND (dentist_id = :dentist_id
+        ";
+        $params = [
+            ':today'      => $todayStr,
+            ':dentist_id' => $dentistId,
+        ];
+        if ($patientId !== null && $patientId > 0) {
+            $sql .= ' OR patient_id = :patient_id';
+            $params[':patient_id'] = $patientId;
+        }
+        $sql .= ') ORDER BY appointment_date ASC';
+
+        $stmt = $this->pdo->prepare($sql);
+        $stmt->execute($params);
+        $bookedDates = $stmt->fetchAll(PDO::FETCH_COLUMN);
+
+        return [
+            'booked_dates'     => array_values($bookedDates),
+            'off_days_of_week' => $offDaysOfWeek,
+            'today'            => $todayStr,
+        ];
     }
 
     /**
@@ -246,10 +310,25 @@ final class Appointment
             return ['success' => false, 'message' => 'Invalid appointment date format.'];
         }
 
+        // Strictly block any date in the past
+        $today = new DateTimeImmutable('today');
+        if ($dateObj < $today) {
+            return ['success' => false, 'message' => 'You cannot schedule an appointment on a date in the past.'];
+        }
+
         if (!preg_match('/^(?:2[0-3]|[01][0-9]):[0-5][0-9](?::[0-5][0-9])?$/', $startTime)) {
             return ['success' => false, 'message' => 'Invalid start time format.'];
         }
         $normalizedStartTime = substr($startTime, 0, 5) . ':00';
+
+        // If booking for today, block past time slots
+        $now = new DateTimeImmutable('now');
+        if ($dateObj->format('Y-m-d') === $now->format('Y-m-d')) {
+            $currentMins = ((int) $now->format('H') * 60) + (int) $now->format('i');
+            if (self::timeToMinutes($normalizedStartTime) <= $currentMins) {
+                return ['success' => false, 'message' => 'You cannot select a time slot that has already passed today.'];
+            }
+        }
 
         try {
             $this->pdo->beginTransaction();
@@ -312,6 +391,28 @@ final class Appointment
                     $this->pdo->rollBack();
                     return ['success' => false, 'message' => 'Requested time overlaps with the dentist\'s scheduled break.'];
                 }
+            }
+
+            // Block dates already booked for this dentist
+            $dateBookedStmt = $this->pdo->prepare("
+                SELECT id
+                FROM appointments
+                WHERE dentist_id = :dentist_id
+                  AND appointment_date = :appointment_date
+                  AND status IN ('Pending', 'Confirmed', 'Rescheduled')
+                LIMIT 1
+                FOR UPDATE
+            ");
+            $dateBookedStmt->execute([
+                ':dentist_id'       => $dentistId,
+                ':appointment_date' => $appointmentDate,
+            ]);
+            if ($dateBookedStmt->fetch()) {
+                $this->pdo->rollBack();
+                return [
+                    'success' => false,
+                    'message' => 'This date is already booked for the selected dentist. Please choose another available date.',
+                ];
             }
 
             $conflictStmt = $this->pdo->prepare("
@@ -475,12 +576,40 @@ final class Appointment
                     $this->pdo->rollBack();
                     return ['success' => false, 'message' => 'Invalid reschedule date.'];
                 }
+                if ($dateObj < new DateTimeImmutable('today')) {
+                    $this->pdo->rollBack();
+                    return ['success' => false, 'message' => 'Cannot reschedule to a date in the past.'];
+                }
 
                 $targetDate      = $newDate;
                 $targetStartTime = substr($newStartTime, 0, 5) . ':00';
                 $startMins       = self::timeToMinutes($targetStartTime);
                 $endMins         = $startMins + (int) $apt['duration_minutes'];
                 $targetEndTime   = self::minutesToTime($endMins);
+
+                // Block dates already booked for this dentist (excluding the appointment being rescheduled)
+                $dateBookedStmt = $this->pdo->prepare("
+                    SELECT id
+                    FROM appointments
+                    WHERE dentist_id = :dentist_id
+                      AND appointment_date = :appointment_date
+                      AND id != :exclude_id
+                      AND status IN ('Pending', 'Confirmed', 'Rescheduled')
+                    LIMIT 1
+                    FOR UPDATE
+                ");
+                $dateBookedStmt->execute([
+                    ':dentist_id'       => $apt['dentist_id'],
+                    ':appointment_date' => $targetDate,
+                    ':exclude_id'       => $appointmentId,
+                ]);
+                if ($dateBookedStmt->fetch()) {
+                    $this->pdo->rollBack();
+                    return [
+                        'success' => false,
+                        'message' => 'Cannot reschedule: that date is already booked for this dentist.',
+                    ];
+                }
 
                 $conflictStmt = $this->pdo->prepare("
                     SELECT id

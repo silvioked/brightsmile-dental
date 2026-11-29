@@ -127,33 +127,44 @@ $activeNav = 'book';
                         </select>
                     </div>
 
-                    <!-- Step 2 & 3: Dentist & Date -->
-                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                            <label for="dentist_id" class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
-                                <span class="w-5 h-5 rounded-full bg-teal-600 text-white text-[11px] flex items-center justify-center font-bold">2</span>
-                                Preferred Dentist
-                            </label>
-                            <select id="dentist_id" name="dentist_id" required
-                                    class="w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none transition">
-                                <option value="">-- Choose a dentist --</option>
-                                <?php foreach ($dentists as $doc): ?>
-                                    <option value="<?= (int) $doc['id'] ?>">
-                                        Dr. <?= Security::escape($doc['first_name'] . ' ' . $doc['last_name']) ?>
-                                        (<?= Security::escape($doc['specialization'] ?? 'General') ?>)
-                                    </option>
-                                <?php endforeach; ?>
-                            </select>
-                        </div>
+                    <!-- Step 2: Dentist -->
+                    <div>
+                        <label for="dentist_id" class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                            <span class="w-5 h-5 rounded-full bg-teal-600 text-white text-[11px] flex items-center justify-center font-bold">2</span>
+                            Preferred Dentist
+                        </label>
+                        <select id="dentist_id" name="dentist_id" required
+                                class="w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none transition">
+                            <option value="">-- Choose a dentist --</option>
+                            <?php foreach ($dentists as $doc): ?>
+                                <option value="<?= (int) $doc['id'] ?>">
+                                    Dr. <?= Security::escape($doc['first_name'] . ' ' . $doc['last_name']) ?>
+                                    (<?= Security::escape($doc['specialization'] ?? 'General') ?>)
+                                </option>
+                            <?php endforeach; ?>
+                        </select>
+                    </div>
 
-                        <div>
-                            <label for="appointment_date" class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600 mb-2">
+                    <!-- Step 3: Interactive Calendar Date Picker (Past & Booked Dates Disabled) -->
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <label class="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-slate-600">
                                 <span class="w-5 h-5 rounded-full bg-teal-600 text-white text-[11px] flex items-center justify-center font-bold">3</span>
-                                Preferred Date
+                                Select Available Date
                             </label>
-                            <input type="date" id="appointment_date" name="appointment_date"
-                                   min="<?= date('Y-m-d') ?>" required
-                                   class="w-full rounded-2xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-medium text-slate-800 focus:bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none transition">
+                            <div class="flex items-center gap-3 text-[11px] font-semibold">
+                                <span class="inline-flex items-center gap-1 text-slate-600"><span class="w-2.5 h-2.5 rounded-full bg-teal-500"></span> Available</span>
+                                <span class="inline-flex items-center gap-1 text-rose-600"><span class="w-2.5 h-2.5 rounded-full bg-rose-400"></span> Booked</span>
+                                <span class="inline-flex items-center gap-1 text-slate-400"><span class="w-2.5 h-2.5 rounded-full bg-slate-300"></span> Past / Off</span>
+                            </div>
+                        </div>
+                        <input type="hidden" id="appointment_date" name="appointment_date" required>
+                        <div id="calendarContainer"
+                             data-today="<?= date('Y-m-d') ?>"
+                             class="p-4 rounded-2xl bg-slate-50 border border-slate-200 text-sm text-slate-600">
+                            <div class="text-center py-4 text-slate-500 text-xs">
+                                Select a dental procedure and dentist above to view open vs. booked dates on the calendar.
+                            </div>
                         </div>
                     </div>
 
