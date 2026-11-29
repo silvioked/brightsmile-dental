@@ -87,8 +87,7 @@ $activeNav      = ($dateFilter === date('Y-m-d')) ? 'today' : ($patientIdHist ? 
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-                <span class="hidden sm:inline-flex items-center gap-2 text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-1.5 rounded-full">
-                    <span>🦷</span>
+                <span class="hidden sm:inline-flex items-center text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 px-3.5 py-1.5 rounded-full">
                     <span><?= date('l, M j, Y') ?></span>
                 </span>
                 <a href="<?= Security::escape(Security::url('/logout.php')) ?>"
@@ -100,8 +99,7 @@ $activeNav      = ($dateFilter === date('Y-m-d')) ? 'today' : ($patientIdHist ? 
 
         <main class="p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
             <?php if ($feedback !== null): ?>
-                <div class="p-4 rounded-2xl border flex items-center gap-3 text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
-                    <span class="text-lg"><?= $feedback['success'] ? '✓' : '⚠' ?></span>
+                <div class="p-4 rounded-2xl border text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
                     <span><?= Security::escape($feedback['message']) ?></span>
                 </div>
             <?php endif; ?>
@@ -141,9 +139,9 @@ $activeNav      = ($dateFilter === date('Y-m-d')) ? 'today' : ($patientIdHist ? 
                                         <p class="text-xs font-bold text-teal-600"><?= Security::escape($apt['service_name']) ?></p>
                                     </div>
                                     <div class="text-right text-xs">
-                                        <div class="font-bold text-slate-800">📅 <?= Security::escape(date('M j, Y', strtotime($apt['appointment_date']))) ?></div>
+                                        <div class="font-bold text-slate-800"><?= Security::escape(date('M j, Y', strtotime($apt['appointment_date']))) ?></div>
                                         <div class="text-slate-500 mt-0.5">
-                                            ⏰ <?= Security::escape(date('g:i A', strtotime($apt['start_time']))) ?> –
+                                            <?= Security::escape(date('g:i A', strtotime($apt['start_time']))) ?> –
                                             <?= Security::escape(date('g:i A', strtotime($apt['end_time']))) ?>
                                         </div>
                                         <span class="inline-block mt-1.5 px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 font-bold">
@@ -163,7 +161,7 @@ $activeNav      = ($dateFilter === date('Y-m-d')) ? 'today' : ($patientIdHist ? 
                                     <div class="flex justify-between items-center">
                                         <a href="?patient_id=<?= (int) $apt['patient_id'] ?>#clinical-history"
                                            class="font-bold text-teal-600 hover:text-teal-700 bg-teal-50 px-3 py-1.5 rounded-xl">
-                                            📋 View Patient Dental Chart →
+                                            View Patient Dental Chart
                                         </a>
                                     </div>
 
@@ -225,7 +223,6 @@ $activeNav      = ($dateFilter === date('Y-m-d')) ? 'today' : ($patientIdHist ? 
 
                     <?php if (!$patientIdHist): ?>
                         <div class="text-center py-10 px-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200">
-                            <div class="text-2xl mb-2">🦷</div>
                             <p class="text-xs text-slate-500">Click <strong>"View Patient Dental Chart"</strong> on any appointment card to load their historical clinical records.</p>
                         </div>
                     <?php elseif (empty($patientHistory)): ?>

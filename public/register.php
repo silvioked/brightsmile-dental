@@ -100,8 +100,7 @@ $patients = $ptStmt->fetchAll();
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-                <span class="hidden sm:inline-flex items-center gap-2 text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-3.5 py-1.5 rounded-full">
-                    <span>🛡</span>
+                <span class="hidden sm:inline-flex items-center text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-3.5 py-1.5 rounded-full">
                     <span>Staff / Admin Privilege</span>
                 </span>
                 <a href="<?= Security::escape(Security::url('/logout.php')) ?>"
@@ -121,18 +120,17 @@ $patients = $ptStmt->fetchAll();
                 </div>
 
                 <?php if ($error): ?>
-                    <div class="mb-5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-center gap-2.5">
-                        <span class="font-bold">⚠</span>
+                    <div class="mb-5 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
                         <span><?= Security::escape($error) ?></span>
                     </div>
                 <?php endif; ?>
 
                 <?php if ($success): ?>
                     <div class="mb-5 p-4 rounded-2xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-sm flex items-center justify-between gap-3">
-                        <span>✓ <?= Security::escape($success) ?></span>
+                        <span><?= Security::escape($success) ?></span>
                         <a href="<?= Security::escape(Security::url('/receptionist/appointments.php#walkin')) ?>"
                            class="bg-emerald-600 text-white px-3.5 py-1.5 rounded-xl font-bold text-xs hover:bg-emerald-700 flex-shrink-0">
-                            Book Walk-In →
+                            Book Walk-In
                         </a>
                     </div>
                 <?php endif; ?>
@@ -175,7 +173,7 @@ $patients = $ptStmt->fetchAll();
                     </div>
                     <button type="submit"
                             class="w-full bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-teal-600/25 transition mt-2">
-                        Create Patient Account →
+                        Create Patient Account
                     </button>
                 </form>
             </section>

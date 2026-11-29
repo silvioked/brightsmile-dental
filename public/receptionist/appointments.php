@@ -111,8 +111,7 @@ $activeNav = $statusFilter === 'Pending' ? 'pending' : ($statusFilter === 'Confi
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-                <span class="hidden sm:inline-flex items-center gap-2 text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-3.5 py-1.5 rounded-full">
-                    <span>📅</span>
+                <span class="hidden sm:inline-flex items-center text-xs font-semibold bg-indigo-50 text-indigo-700 border border-indigo-200 px-3.5 py-1.5 rounded-full">
                     <span><?= date('l, M j, Y') ?></span>
                 </span>
                 <a href="<?= Security::escape(Security::url('/logout.php')) ?>"
@@ -124,8 +123,7 @@ $activeNav = $statusFilter === 'Pending' ? 'pending' : ($statusFilter === 'Confi
 
         <main class="p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6">
             <?php if ($feedback !== null): ?>
-                <div class="p-4 rounded-2xl border flex items-center gap-3 text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
-                    <span class="text-lg"><?= $feedback['success'] ? '✓' : '⚠' ?></span>
+                <div class="p-4 rounded-2xl border text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
                     <span><?= Security::escape($feedback['message']) ?></span>
                 </div>
             <?php endif; ?>
@@ -219,7 +217,7 @@ $activeNav = $statusFilter === 'Pending' ? 'pending' : ($statusFilter === 'Confi
                                                     <?php if ($apt['status'] === 'Pending'): ?>
                                                         <button type="submit" name="status" value="Confirmed"
                                                                 class="bg-emerald-600 text-white text-xs font-bold px-3 py-1.5 rounded-xl hover:bg-emerald-700 shadow-sm transition">
-                                                            ✓ Approve
+                                                            Approve
                                                         </button>
                                                     <?php endif; ?>
                                                     <?php if ($apt['status'] !== 'Cancelled' && $apt['status'] !== 'Completed'): ?>
@@ -330,7 +328,7 @@ $activeNav = $statusFilter === 'Pending' ? 'pending' : ($statusFilter === 'Confi
 
                         <button type="submit"
                                 class="w-full bg-gradient-to-r from-indigo-600 to-teal-600 hover:from-indigo-500 hover:to-teal-500 text-white font-bold py-3 rounded-xl shadow-lg shadow-indigo-600/20 transition">
-                            Confirm Walk-In Slot →
+                            Confirm Walk-In Slot
                         </button>
                     </form>
                 </section>

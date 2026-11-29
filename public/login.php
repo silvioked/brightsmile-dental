@@ -121,9 +121,6 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                 <!-- Brand Header -->
                 <div class="flex items-center justify-between gap-3 flex-wrap">
                     <div class="inline-flex items-center gap-3 bg-white/10 backdrop-blur-md px-4 py-2 rounded-2xl border border-white/15">
-                        <span class="w-8 h-8 rounded-xl bg-teal-400 text-slate-950 flex items-center justify-center font-extrabold text-lg shadow">
-                            ✦
-                        </span>
                         <div>
                             <span class="font-bold tracking-tight text-white block leading-none">BrightSmile</span>
                             <span class="text-[11px] text-teal-200 uppercase tracking-widest">Multi-Branch Dental Network</span>
@@ -148,7 +145,7 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                 <div>
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-extrabold uppercase tracking-wider text-teal-300">
-                            👨‍⚕️ Branch Doctors Available (<?= count($dentists) ?>)
+                            Branch Doctors Available (<?= count($dentists) ?>)
                         </span>
                         <span class="text-[11px] text-teal-200/70">Dedicated Schedule</span>
                     </div>
@@ -161,9 +158,6 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                             <?php foreach ($dentists as $doc): ?>
                                 <div class="bg-white/10 backdrop-blur-sm border border-white/15 rounded-2xl p-3 flex items-start gap-3">
-                                    <span class="w-9 h-9 rounded-xl bg-teal-400/20 border border-teal-300/30 text-teal-200 font-extrabold text-xs flex items-center justify-center flex-shrink-0">
-                                        Dr
-                                    </span>
                                     <div class="min-w-0">
                                         <div class="font-bold text-white text-sm truncate">
                                             Dr. <?= Security::escape($doc['first_name'] . ' ' . $doc['last_name']) ?>
@@ -187,7 +181,7 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                 <div>
                     <div class="flex items-center justify-between mb-2">
                         <span class="text-xs font-extrabold uppercase tracking-wider text-teal-300">
-                            🦷 Branch Services Offered (<?= count($services) ?>)
+                            Branch Services Offered (<?= count($services) ?>)
                         </span>
                         <span class="text-[11px] text-teal-200/70">Branch Rate</span>
                     </div>
@@ -205,7 +199,7 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                                             <?= Security::escape($svc['name']) ?>
                                         </div>
                                         <div class="text-[11px] text-teal-200/70 truncate">
-                                            ⏱ <?= (int) $svc['duration_minutes'] ?> mins<?= !empty($svc['description']) ? ' • ' . Security::escape($svc['description']) : '' ?>
+                                            <?= (int) $svc['duration_minutes'] ?> mins<?= !empty($svc['description']) ? ' • ' . Security::escape($svc['description']) : '' ?>
                                         </div>
                                     </div>
                                     <span class="text-xs font-extrabold bg-teal-400/20 text-teal-200 border border-teal-400/30 px-2.5 py-1 rounded-lg flex-shrink-0">
@@ -226,19 +220,19 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button type="button" onclick="fillDemo('<?= Security::escape($demoPatientEmail) ?>')"
                             class="text-xs bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl py-2 px-2.5 font-semibold transition text-center">
-                        👤 Patient
+                        Patient
                     </button>
                     <button type="button" onclick="fillDemo('<?= Security::escape($demoStaffEmail) ?>')"
                             class="text-xs bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl py-2 px-2.5 font-semibold transition text-center">
-                        🗂 Staff
+                        Staff
                     </button>
                     <button type="button" onclick="fillDemo('<?= Security::escape($demoDentistEmail) ?>')"
                             class="text-xs bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl py-2 px-2.5 font-semibold transition text-center">
-                        🦷 Dentist
+                        Dentist
                     </button>
                     <button type="button" onclick="fillDemo('admin@dentalclinic.local')"
                             class="text-xs bg-white/10 hover:bg-white/20 border border-white/15 rounded-xl py-2 px-2.5 font-semibold transition text-center">
-                        ⚡ Admin
+                        Admin
                     </button>
                 </div>
             </div>
@@ -249,15 +243,14 @@ $demoDentistEmail = !empty($dentists[0]['id'])
             <div class="max-w-sm mx-auto w-full">
                 <div class="mb-6">
                     <span class="text-xs font-bold uppercase tracking-widest text-teal-600 bg-teal-50 px-3 py-1 rounded-full">
-                        📍 <?= Security::escape($activeBranchName) ?>
+                        <?= Security::escape($activeBranchName) ?>
                     </span>
                     <h2 class="text-2xl font-extrabold text-slate-900 mt-3">Sign in to Branch Portal</h2>
                     <p class="text-sm text-slate-500 mt-1">Each branch maintains its own separate accounts, doctors, and appointment records.</p>
                 </div>
 
                 <?php if ($error): ?>
-                    <div class="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm flex items-start gap-3">
-                        <span class="font-bold text-rose-500">⚠</span>
+                    <div class="mb-6 p-4 rounded-2xl bg-rose-50 border border-rose-200 text-rose-700 text-sm">
                         <span><?= Security::escape($error) ?></span>
                     </div>
                 <?php endif; ?>
@@ -299,7 +292,7 @@ $demoDentistEmail = !empty($dentists[0]['id'])
 
                     <button type="submit"
                             class="w-full bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-teal-600/25 transition transform active:scale-[0.99]">
-                        Sign In to <?= Security::escape($shortBranchLabel) ?> →
+                        Sign In to <?= Security::escape($shortBranchLabel) ?>
                     </button>
                 </form>
 

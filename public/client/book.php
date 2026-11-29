@@ -80,8 +80,7 @@ $activeNav = 'book';
                 </div>
             </div>
             <div class="flex items-center gap-2 sm:gap-3 flex-shrink-0">
-                <span class="hidden sm:inline-flex items-center gap-2 text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-3.5 py-1.5 rounded-full">
-                    <span>📅</span>
+                <span class="hidden sm:inline-flex items-center text-xs font-semibold bg-teal-50 text-teal-700 border border-teal-200 px-3.5 py-1.5 rounded-full">
                     <span><?= date('l, M j, Y') ?></span>
                 </span>
                 <a href="<?= Security::escape(Security::url('/logout.php')) ?>"
@@ -100,8 +99,7 @@ $activeNav = 'book';
                 </div>
 
                 <?php if ($feedback !== null): ?>
-                    <div class="mb-6 p-4 rounded-2xl border flex items-center gap-3 text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
-                        <span class="text-lg"><?= $feedback['success'] ? '✓' : '⚠' ?></span>
+                    <div class="mb-6 p-4 rounded-2xl border text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
                         <span><?= Security::escape($feedback['message']) ?></span>
                     </div>
                 <?php endif; ?>
@@ -193,7 +191,7 @@ $activeNav = 'book';
 
                     <button type="submit" id="submitBtn" disabled
                             class="w-full bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white font-bold py-3.5 px-6 rounded-2xl shadow-lg shadow-teal-600/20 disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed transition">
-                        Confirm Appointment Request →
+                        Confirm Appointment Request
                     </button>
                 </form>
             </section>
@@ -212,7 +210,6 @@ $activeNav = 'book';
 
                 <?php if (empty($myAppointments)): ?>
                     <div class="text-center py-12 px-4 rounded-2xl bg-slate-50 border border-dashed border-slate-200">
-                        <div class="text-2xl mb-2">🗓</div>
                         <p class="text-sm font-semibold text-slate-700">No appointments booked yet</p>
                         <p class="text-xs text-slate-500 mt-1">Use the form on the left to reserve your first visit.</p>
                     </div>
@@ -244,8 +241,8 @@ $activeNav = 'book';
                                     <span class="font-bold text-slate-800">₱<?= number_format((float) $apt['price'], 2) ?></span>
                                 </div>
                                 <div class="pt-2 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
-                                    <span class="font-medium text-slate-700">📅 <?= Security::escape(date('M j, Y', strtotime($apt['appointment_date']))) ?></span>
-                                    <span>⏰ <?= Security::escape(date('g:i A', strtotime($apt['start_time']))) ?> – <?= Security::escape(date('g:i A', strtotime($apt['end_time']))) ?></span>
+                                    <span class="font-medium text-slate-700"><?= Security::escape(date('M j, Y', strtotime($apt['appointment_date']))) ?></span>
+                                    <span><?= Security::escape(date('g:i A', strtotime($apt['start_time']))) ?> – <?= Security::escape(date('g:i A', strtotime($apt['end_time']))) ?></span>
                                 </div>
                             </div>
                         <?php endforeach; ?>

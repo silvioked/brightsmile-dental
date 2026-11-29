@@ -95,7 +95,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const prevBtn = document.createElement('button');
         prevBtn.type = 'button';
-        prevBtn.textContent = '← Prev';
+        prevBtn.textContent = 'Prev';
         prevBtn.disabled = isCurrentOrPastMonth;
         prevBtn.className = 'text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100 disabled:opacity-35 disabled:cursor-not-allowed';
         prevBtn.addEventListener('click', () => {
@@ -114,7 +114,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
         const nextBtn = document.createElement('button');
         nextBtn.type = 'button';
-        nextBtn.textContent = 'Next →';
+        nextBtn.textContent = 'Next';
         nextBtn.className = 'text-xs font-bold px-2.5 py-1 rounded-lg border border-slate-200 bg-white text-slate-700 hover:bg-slate-100';
         nextBtn.addEventListener('click', () => {
             if (currentMonth === 11) {
@@ -248,7 +248,7 @@ document.addEventListener('DOMContentLoaded', () => {
 
                 if (slot.is_booked) {
                     btn.disabled = true;
-                    btn.textContent = `🔒 ${slot.label}`;
+                    btn.textContent = `${slot.label} (Booked)`;
                     btn.className = bookedSlotClass;
                 } else {
                     btn.textContent = slot.label;

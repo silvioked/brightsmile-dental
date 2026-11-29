@@ -214,7 +214,7 @@ $activeNav = 'overview';
                         class="hidden md:block text-xs font-extrabold bg-amber-50 text-amber-800 border border-amber-300 px-3 py-2 rounded-xl focus:outline-none">
                     <?php foreach ($branches as $b): ?>
                         <option value="<?= (int) $b['id'] ?>" <?= ((int) $b['id'] === $branchId) ? 'selected' : '' ?>>
-                            📍 <?= Security::escape($b['name']) ?>
+                            <?= Security::escape($b['name']) ?>
                         </option>
                     <?php endforeach; ?>
                 </select>
@@ -227,8 +227,7 @@ $activeNav = 'overview';
 
         <main class="p-4 sm:p-8 max-w-7xl w-full mx-auto space-y-6 sm:space-y-8">
             <?php if ($feedback !== null): ?>
-                <div class="p-4 rounded-2xl border flex items-center gap-3 text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
-                    <span class="text-lg"><?= $feedback['success'] ? '✓' : '⚠' ?></span>
+                <div class="p-4 rounded-2xl border text-sm font-medium <?= $feedback['success'] ? 'bg-emerald-50 border-emerald-200 text-emerald-800' : 'bg-rose-50 border-rose-200 text-rose-800' ?>">
                     <span><?= Security::escape($feedback['message']) ?></span>
                 </div>
             <?php endif; ?>
@@ -241,7 +240,7 @@ $activeNav = 'overview';
                         <?php $isAct = ((int) $b['id'] === $branchId); ?>
                         <a href="?switch_branch=<?= (int) $b['id'] ?>"
                            class="px-3.5 py-2 rounded-xl text-xs font-bold border transition <?= $isAct ? 'bg-slate-900 text-white border-slate-900 shadow-sm' : 'bg-slate-50 text-slate-700 border-slate-200 hover:bg-slate-100' ?>">
-                            📍 <?= Security::escape($b['name']) ?>
+                            <?= Security::escape($b['name']) ?>
                         </a>
                     <?php endforeach; ?>
                 </div>
@@ -261,36 +260,24 @@ $activeNav = 'overview';
 
             <!-- KPI Metric Cards (Scoped to Active Branch) -->
             <section id="overview" class="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-5">
-                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm flex items-center justify-between">
-                    <div>
-                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Pending</div>
-                        <div class="text-3xl font-extrabold text-amber-600 mt-1"><?= (int) ($stats['pending_count'] ?? 0) ?></div>
-                    </div>
-                    <span class="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center text-xl font-bold">⏳</span>
+                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm">
+                    <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Pending</div>
+                    <div class="text-3xl font-extrabold text-amber-600 mt-1"><?= (int) ($stats['pending_count'] ?? 0) ?></div>
                 </div>
 
-                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm flex items-center justify-between">
-                    <div>
-                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Confirmed</div>
-                        <div class="text-3xl font-extrabold text-teal-600 mt-1"><?= (int) ($stats['confirmed_count'] ?? 0) ?></div>
-                    </div>
-                    <span class="w-12 h-12 rounded-2xl bg-teal-50 text-teal-600 flex items-center justify-center text-xl font-bold">📅</span>
+                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm">
+                    <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Confirmed</div>
+                    <div class="text-3xl font-extrabold text-teal-600 mt-1"><?= (int) ($stats['confirmed_count'] ?? 0) ?></div>
                 </div>
 
-                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm flex items-center justify-between">
-                    <div>
-                        <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Completed</div>
-                        <div class="text-3xl font-extrabold text-slate-900 mt-1"><?= (int) ($stats['completed_count'] ?? 0) ?></div>
-                    </div>
-                    <span class="w-12 h-12 rounded-2xl bg-slate-100 text-slate-700 flex items-center justify-center text-xl font-bold">✓</span>
+                <div class="bg-white p-6 rounded-3xl border border-slate-200/80 shadow-sm">
+                    <div class="text-xs text-slate-400 uppercase font-extrabold tracking-wider">Branch Completed</div>
+                    <div class="text-3xl font-extrabold text-slate-900 mt-1"><?= (int) ($stats['completed_count'] ?? 0) ?></div>
                 </div>
 
-                <div class="bg-gradient-to-br from-teal-600 to-cyan-700 text-white p-6 rounded-3xl shadow-lg shadow-teal-600/20 flex items-center justify-between">
-                    <div>
-                        <div class="text-xs text-teal-100 uppercase font-extrabold tracking-wider">Branch Revenue</div>
-                        <div class="text-3xl font-extrabold mt-1">₱<?= number_format((float) $revenue, 2) ?></div>
-                    </div>
-                    <span class="w-12 h-12 rounded-2xl bg-white/15 flex items-center justify-center text-xl font-bold">₱</span>
+                <div class="bg-gradient-to-br from-teal-600 to-cyan-700 text-white p-6 rounded-3xl shadow-lg shadow-teal-600/20">
+                    <div class="text-xs text-teal-100 uppercase font-extrabold tracking-wider">Branch Revenue</div>
+                    <div class="text-3xl font-extrabold mt-1">₱<?= number_format((float) $revenue, 2) ?></div>
                 </div>
             </section>
 
@@ -326,7 +313,7 @@ $activeNav = 'overview';
                             <div class="py-3 flex justify-between items-center">
                                 <div>
                                     <div class="font-bold text-slate-800"><?= Security::escape($svc['name']) ?></div>
-                                    <div class="text-xs text-slate-500">⏱ <?= (int) $svc['duration_minutes'] ?> mins slot duration</div>
+                                    <div class="text-xs text-slate-500"><?= (int) $svc['duration_minutes'] ?> mins slot duration</div>
                                 </div>
                                 <div class="font-extrabold text-teal-700 bg-teal-50 px-3 py-1 rounded-xl">
                                     ₱<?= number_format((float) $svc['price'], 2) ?>
@@ -349,9 +336,9 @@ $activeNav = 'overview';
                         <div class="text-xs font-extrabold uppercase tracking-wider text-indigo-700">+ Provision Account for This Branch</div>
                         <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
                             <select name="role_id" required class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5 font-semibold">
-                                <option value="4">👤 Patient (Client)</option>
-                                <option value="2">🦷 Dentist</option>
-                                <option value="3">🗂 Receptionist / Staff</option>
+                                <option value="4">Patient (Client)</option>
+                                <option value="2">Dentist</option>
+                                <option value="3">Receptionist / Staff</option>
                             </select>
                             <input type="text" name="phone" placeholder="Mobile Phone" required class="bg-white border border-slate-200 rounded-xl px-3.5 py-2.5">
                         </div>
