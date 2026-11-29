@@ -182,19 +182,22 @@ final class AuthMiddleware
 
         $_SESSION['user']['role'] = $liveUser['role_slug'];
 
-        // Lock non-admin users strictly to their database branch_id
+        // Keep active branch name synced with DB and re-sync serverless cookie if changed
+        $oldBranchName = $_SESSION['user']['branch_name'] ?? '';
         if ($liveUser['role_slug'] !== self::ROLE_ADMIN || empty($_SESSION['user']['branch_id'])) {
             $_SESSION['user']['branch_id']   = (int) ($liveUser['branch_id'] ?? 1);
             $_SESSION['user']['branch_name'] = $liveUser['branch_name'] ?? 'Maasin City Branch';
             $_SESSION['user']['branch_code'] = $liveUser['branch_code'] ?? 'MAASIN';
         } else {
-            // Keep Admin's active branch name synced with DB
             $bStmt = $pdo->prepare('SELECT name, code FROM branches WHERE id = :id LIMIT 1');
             $bStmt->execute([':id' => $_SESSION['user']['branch_id']]);
             if ($bRow = $bStmt->fetch(PDO::FETCH_ASSOC)) {
                 $_SESSION['user']['branch_name'] = $bRow['name'];
                 $_SESSION['user']['branch_code'] = $bRow['code'];
             }
+        }
+        if ($oldBranchName !== ($_SESSION['user']['branch_name'] ?? '')) {
+            Security::syncServerlessState();
         }
 
         if (!in_array($liveUser['role_slug'], $allowedRoles, true)) {

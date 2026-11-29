@@ -24,7 +24,7 @@ final class Appointment
     }
 
     /**
-     * Fetch all active clinic branches (e.g., Place A, Place B).
+     * Fetch all active clinic branches (e.g., Maasin City Branch, Bato Leyte Branch).
      */
     public function getBranches(): array
     {

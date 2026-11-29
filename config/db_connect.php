@@ -188,19 +188,22 @@ final class Database
     }
 
     /**
-     * Automatically migrate existing single-branch databases to Multi-Branch (Place A, Place B, etc.)
+     * Automatically migrate existing single-branch databases to Multi-Branch (Maasin City Branch, Bato Leyte Branch)
      * with isolated users, services, and appointments per branch.
      */
     private static function ensureMultiBranchSchema(PDO $pdo, string $driver): void
     {
         try {
             // Fast check: if branches table already exists, ensure branch 1 & 2 names are Maasin City Branch & Bato Leyte Branch
-            $check = $pdo->query("SELECT name FROM branches WHERE id = 1");
-            if ($check && ($rowName = $check->fetchColumn()) !== false) {
-                if ($rowName !== 'Maasin City Branch') {
-                    $pdo->exec("UPDATE branches SET code = 'MAASIN', name = 'Maasin City Branch', location = 'Maasin City, Southern Leyte' WHERE id = 1");
-                    $pdo->exec("UPDATE branches SET code = 'BATO', name = 'Bato Leyte Branch', location = 'Bato, Leyte' WHERE id = 2");
-                    $pdo->exec("UPDATE services SET description = 'Deep ultrasonic scaling with fluoride varnish at Bato Leyte Branch.' WHERE branch_id = 2 AND name = 'Oral Prophylaxis & Fluoride'");
+            $check = $pdo->query("SELECT name FROM branches WHERE id IN (1, 2)");
+            if ($check && ($rows = $check->fetchAll(PDO::FETCH_COLUMN))) {
+                foreach ($rows as $rName) {
+                    if (stripos((string) $rName, 'Place') !== false) {
+                        $pdo->exec("UPDATE branches SET code = 'MAASIN', name = 'Maasin City Branch', location = 'Maasin City, Southern Leyte' WHERE id = 1");
+                        $pdo->exec("UPDATE branches SET code = 'BATO', name = 'Bato Leyte Branch', location = 'Bato, Leyte' WHERE id = 2");
+                        $pdo->exec("UPDATE services SET description = 'Deep ultrasonic scaling with fluoride varnish at Bato Leyte Branch.' WHERE branch_id = 2 AND name = 'Oral Prophylaxis & Fluoride'");
+                        break;
+                    }
                 }
                 return;
             }
@@ -255,10 +258,10 @@ final class Database
                 try { $pdo->exec("ALTER TABLE `services` DROP INDEX `name`"); } catch (Throwable $e) {}
             }
 
-            // Assign Dr. Marcus Santos (user id 3) to Place B (branch_id = 2) so Place B has its own isolated doctor
+            // Assign Dr. Marcus Santos (user id 3) to Bato Leyte Branch (branch_id = 2)
             $pdo->exec("UPDATE users SET branch_id = 2 WHERE id = 3");
 
-            // Seed isolated demo Staff & Patient for Place B (branch_id = 2) if not already present
+            // Seed isolated demo Staff & Patient for Bato Leyte Branch (branch_id = 2) if not already present
             $defaultHash = '$2y$10$92IXUNpkjO0rOQ5byMi.Ye4oKoEa3Ro9llC/.og/at2.uheWG/igi'; // password
             $checkStaffB = $pdo->prepare('SELECT id FROM users WHERE email = :email LIMIT 1');
             $checkStaffB->execute([':email' => 'frontdesk.b@dentalclinic.local']);
@@ -285,7 +288,7 @@ final class Database
                 ]);
             }
 
-            // Seed isolated dental services for Place B (branch_id = 2) if none exist yet
+            // Seed isolated dental services for Bato Leyte Branch (branch_id = 2) if none exist yet
             $checkSvcB = $pdo->query('SELECT COUNT(*) FROM services WHERE branch_id = 2');
             if ($checkSvcB && (int) $checkSvcB->fetchColumn() === 0) {
                 $insSvc = $pdo->prepare('
