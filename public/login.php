@@ -135,30 +135,6 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                     </span>
                 </div>
 
-                <!-- Interactive Clinic Branch Switcher Pills -->
-                <?php if (!empty($branches)): ?>
-                    <div>
-                        <div class="text-[11px] font-extrabold uppercase tracking-widest text-teal-300 mb-2">
-                            📍 Select Clinic Branch Location
-                        </div>
-                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                            <?php foreach ($branches as $b): ?>
-                                <?php $isSelected = ((int) $b['id'] === $selectedBranchId); ?>
-                                <a href="?branch_id=<?= (int) $b['id'] ?>"
-                                   class="p-3 rounded-2xl border text-left transition flex items-start gap-2.5 <?= $isSelected ? 'bg-teal-400 text-slate-950 border-teal-300 shadow-lg shadow-teal-500/20' : 'bg-white/5 hover:bg-white/10 text-white border-white/15' ?>">
-                                    <span class="text-base leading-none mt-0.5">📍</span>
-                                    <div class="min-w-0">
-                                        <div class="font-extrabold text-xs sm:text-sm truncate"><?= Security::escape($b['name']) ?></div>
-                                        <div class="text-[11px] truncate <?= $isSelected ? 'text-slate-800 font-medium' : 'text-teal-200/70' ?>">
-                                            <?= Security::escape($b['location'] ?? $b['code']) ?>
-                                        </div>
-                                    </div>
-                                </a>
-                            <?php endforeach; ?>
-                        </div>
-                    </div>
-                <?php endif; ?>
-
                 <div>
                     <h1 class="text-xl sm:text-2xl font-extrabold tracking-tight leading-tight">
                         <?= Security::escape($activeBranchName) ?>
