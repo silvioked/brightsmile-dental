@@ -194,9 +194,13 @@ final class Database
     private static function ensureMultiBranchSchema(PDO $pdo, string $driver): void
     {
         try {
-            // Fast check: if branches table already exists and has rows, skip migration
-            $check = $pdo->query('SELECT COUNT(*) FROM branches');
-            if ($check && (int) $check->fetchColumn() > 0) {
+            // Fast check: if branches table already exists, ensure branch 1 & 2 names match Maasin City & Bato Leyte
+            $check = $pdo->query("SELECT name FROM branches WHERE id = 1");
+            if ($check && ($rowName = $check->fetchColumn()) !== false) {
+                if ($rowName !== 'Place A - Maasin City Branch') {
+                    $pdo->exec("UPDATE branches SET name = 'Place A - Maasin City Branch', location = 'Maasin City, Southern Leyte' WHERE id = 1");
+                    $pdo->exec("UPDATE branches SET name = 'Place B - Bato Leyte Branch', location = 'Bato, Leyte' WHERE id = 2");
+                }
                 return;
             }
         } catch (Throwable $e) {
@@ -217,8 +221,8 @@ final class Database
                 ");
                 $pdo->exec("
                     INSERT INTO branches (id, code, name, location, is_active) VALUES
-                    (1, 'PLACE-A', 'Place A — Main Downtown Branch', 'Downtown Medical Center, Bldg A', 1),
-                    (2, 'PLACE-B', 'Place B — North Plaza Branch', 'North City Mall, 3rd Floor Clinic', 1)
+                    (1, 'PLACE-A', 'Place A - Maasin City Branch', 'Maasin City, Southern Leyte', 1),
+                    (2, 'PLACE-B', 'Place B - Bato Leyte Branch', 'Bato, Leyte', 1)
                     ON CONFLICT (code) DO NOTHING
                 ");
                 $pdo->exec("SELECT setval(pg_get_serial_sequence('branches', 'id'), (SELECT GREATEST(MAX(id), 2) FROM branches))");
@@ -240,8 +244,8 @@ final class Database
                 ");
                 $pdo->exec("
                     INSERT IGNORE INTO `branches` (`id`, `code`, `name`, `location`, `is_active`) VALUES
-                    (1, 'PLACE-A', 'Place A — Main Downtown Branch', 'Downtown Medical Center, Bldg A', 1),
-                    (2, 'PLACE-B', 'Place B — North Plaza Branch', 'North City Mall, 3rd Floor Clinic', 1)
+                    (1, 'PLACE-A', 'Place A - Maasin City Branch', 'Maasin City, Southern Leyte', 1),
+                    (2, 'PLACE-B', 'Place B - Bato Leyte Branch', 'Bato, Leyte', 1)
                 ");
 
                 try { $pdo->exec("ALTER TABLE `users` ADD COLUMN `branch_id` INT UNSIGNED NOT NULL DEFAULT 1"); } catch (Throwable $e) {}

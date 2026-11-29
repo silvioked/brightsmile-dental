@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Fetch live Services Offered & Available Doctors isolated to the selected branch
 $services = [];
 $dentists = [];
-$activeBranchName = 'Place A — Main Downtown Branch';
+$activeBranchName = ($selectedBranchId === 2) ? 'Place B - Bato Leyte Branch' : 'Place A - Maasin City Branch';
 try {
     if (isset($appointmentModel)) {
         foreach ($branches as $b) {
@@ -61,6 +61,7 @@ try {
     }
 } catch (Throwable $e) {
 }
+$shortBranchLabel = trim(preg_split('/\s*[-—]\s*/u', $activeBranchName)[0] ?: $activeBranchName);
 
 // Branch-aware demo credentials for One-Click Demo Login
 $demoPatientEmail = ($selectedBranchId === 2) ? 'patient.b@dentalclinic.local' : 'patient@dentalclinic.local';
@@ -244,7 +245,7 @@ $demoDentistEmail = !empty($dentists[0]['id'])
             <!-- Quick-Fill Demo Switcher (Scoped to Selected Branch) -->
             <div class="mt-5 pt-4 border-t border-white/10">
                 <div class="text-[11px] font-semibold uppercase tracking-wider text-teal-300 mb-2">
-                    One-Click Demo Login for <?= Security::escape(explode('—', $activeBranchName)[0]) ?> (Password: <code class="bg-black/30 px-1.5 py-0.5 rounded">password</code>)
+                    One-Click Demo Login for <?= Security::escape($activeBranchName) ?> (Password: <code class="bg-black/30 px-1.5 py-0.5 rounded">password</code>)
                 </div>
                 <div class="grid grid-cols-2 sm:grid-cols-4 gap-2">
                     <button type="button" onclick="fillDemo('<?= Security::escape($demoPatientEmail) ?>')"
@@ -272,7 +273,7 @@ $demoDentistEmail = !empty($dentists[0]['id'])
             <div class="max-w-sm mx-auto w-full">
                 <div class="mb-6">
                     <span class="text-xs font-bold uppercase tracking-widest text-teal-600 bg-teal-50 px-3 py-1 rounded-full">
-                        📍 <?= Security::escape(explode('—', $activeBranchName)[0]) ?>
+                        📍 <?= Security::escape($activeBranchName) ?>
                     </span>
                     <h2 class="text-2xl font-extrabold text-slate-900 mt-3">Sign in to Branch Portal</h2>
                     <p class="text-sm text-slate-500 mt-1">Each branch maintains its own separate accounts, doctors, and appointment records.</p>
@@ -294,8 +295,8 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                                 onchange="window.location.href='?branch_id=' + this.value"
                                 class="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none transition">
                             <?php if (empty($branches)): ?>
-                                <option value="1">Place A — Main Downtown Branch</option>
-                                <option value="2">Place B — North Plaza Branch</option>
+                                <option value="1">Place A - Maasin City Branch</option>
+                                <option value="2">Place B - Bato Leyte Branch</option>
                             <?php else: ?>
                                 <?php foreach ($branches as $b): ?>
                                     <option value="<?= (int) $b['id'] ?>" <?= ((int) $b['id'] === $selectedBranchId) ? 'selected' : '' ?>>
@@ -322,7 +323,7 @@ $demoDentistEmail = !empty($dentists[0]['id'])
 
                     <button type="submit"
                             class="w-full bg-gradient-to-r from-teal-600 to-cyan-600 hover:from-teal-500 hover:to-cyan-500 text-white font-bold py-3.5 rounded-xl shadow-lg shadow-teal-600/25 transition transform active:scale-[0.99]">
-                        Sign In to <?= Security::escape(trim(explode('—', $activeBranchName)[0])) ?> →
+                        Sign In to <?= Security::escape($shortBranchLabel) ?> →
                     </button>
                 </form>
 

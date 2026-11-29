@@ -106,7 +106,7 @@ if ($role === 'admin') {
         <div class="p-3.5 rounded-2xl bg-slate-900/90 border border-slate-800/90 space-y-2">
             <div class="flex items-center gap-2 text-xs font-bold text-amber-300">
                 <span>📍</span>
-                <span class="truncate"><?= Security::escape($currentUser['branch_name'] ?? 'Place A — Main Branch') ?></span>
+                <span class="truncate"><?= Security::escape($currentUser['branch_name'] ?? 'Place A - Maasin City Branch') ?></span>
             </div>
             <div class="flex items-center gap-2 text-[11px] font-semibold text-teal-400">
                 <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>

@@ -24,7 +24,7 @@ if ($switchBranchId) {
 
 $currentUser = $_SESSION['user'];
 $branchId    = (int) ($currentUser['branch_id'] ?? 1);
-$branchName  = $currentUser['branch_name'] ?? 'Place A — Main Downtown Branch';
+$branchName  = $currentUser['branch_name'] ?? 'Place A - Maasin City Branch';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
