@@ -163,6 +163,18 @@ final class Database
                 self::$instance = new PDO($dsn, $user, $pass, $options);
                 self::ensureMultiBranchSchema(self::$instance, $driver);
             } catch (PDOException $e) {
+                // Automatic Supabase Pooler Cluster Fallback (aws-0 <-> aws-1) if tenant not found on aws-0
+                if ($driver === 'pgsql' && str_contains($host, 'aws-0-') && str_contains($e->getMessage(), 'not found')) {
+                    try {
+                        $altHost = str_replace('aws-0-', 'aws-1-', $host);
+                        $altDsn  = sprintf('pgsql:host=%s;port=%s;dbname=%s;sslmode=require', $altHost, $port, $name);
+                        self::$instance = new PDO($altDsn, $user, $pass, $options);
+                        self::ensureMultiBranchSchema(self::$instance, $driver);
+                        return self::$instance;
+                    } catch (PDOException $e2) {
+                        $e = $e2;
+                    }
+                }
                 error_log('[Database Connection Error]: ' . $e->getMessage());
                 http_response_code(500);
                 $hint = ($databaseUrl === '' && !in_array($_SERVER['HTTP_HOST'] ?? 'localhost', ['localhost', '127.0.0.1'], true))
