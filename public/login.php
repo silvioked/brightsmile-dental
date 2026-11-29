@@ -47,7 +47,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 // Fetch live Services Offered & Available Doctors isolated to the selected branch
 $services = [];
 $dentists = [];
-$activeBranchName = ($selectedBranchId === 2) ? 'Place B - Bato Leyte Branch' : 'Place A - Maasin City Branch';
+$activeBranchName = ($selectedBranchId === 2) ? 'Bato Leyte Branch' : 'Maasin City Branch';
 try {
     if (isset($appointmentModel)) {
         foreach ($branches as $b) {
@@ -61,7 +61,7 @@ try {
     }
 } catch (Throwable $e) {
 }
-$shortBranchLabel = trim(preg_split('/\s*[-—]\s*/u', $activeBranchName)[0] ?: $activeBranchName);
+$shortBranchLabel = $activeBranchName;
 
 // Branch-aware demo credentials for One-Click Demo Login
 $demoPatientEmail = ($selectedBranchId === 2) ? 'patient.b@dentalclinic.local' : 'patient@dentalclinic.local';
@@ -271,8 +271,8 @@ $demoDentistEmail = !empty($dentists[0]['id'])
                                 onchange="window.location.href='?branch_id=' + this.value"
                                 class="w-full rounded-xl border border-slate-200 bg-slate-50/70 px-4 py-3 text-sm font-bold text-slate-900 focus:bg-white focus:ring-2 focus:ring-teal-500 focus:outline-none transition">
                             <?php if (empty($branches)): ?>
-                                <option value="1">Place A - Maasin City Branch</option>
-                                <option value="2">Place B - Bato Leyte Branch</option>
+                                <option value="1">Maasin City Branch</option>
+                                <option value="2">Bato Leyte Branch</option>
                             <?php else: ?>
                                 <?php foreach ($branches as $b): ?>
                                     <option value="<?= (int) $b['id'] ?>" <?= ((int) $b['id'] === $selectedBranchId) ? 'selected' : '' ?>>

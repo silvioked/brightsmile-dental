@@ -19,7 +19,7 @@ AuthMiddleware::requireCsrfOnPost();
 $pdo = Database::getConnection();
 $currentUser = $_SESSION['user'];
 $branchId = (int) ($currentUser['branch_id'] ?? 1);
-$branchName = $currentUser['branch_name'] ?? 'Place A - Maasin City Branch';
+$branchName = $currentUser['branch_name'] ?? 'Maasin City Branch';
 $activeNav = 'register_patient';
 $error = null;
 $success = null;

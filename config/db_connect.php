@@ -194,12 +194,13 @@ final class Database
     private static function ensureMultiBranchSchema(PDO $pdo, string $driver): void
     {
         try {
-            // Fast check: if branches table already exists, ensure branch 1 & 2 names match Maasin City & Bato Leyte
+            // Fast check: if branches table already exists, ensure branch 1 & 2 names are Maasin City Branch & Bato Leyte Branch
             $check = $pdo->query("SELECT name FROM branches WHERE id = 1");
             if ($check && ($rowName = $check->fetchColumn()) !== false) {
-                if ($rowName !== 'Place A - Maasin City Branch') {
-                    $pdo->exec("UPDATE branches SET name = 'Place A - Maasin City Branch', location = 'Maasin City, Southern Leyte' WHERE id = 1");
-                    $pdo->exec("UPDATE branches SET name = 'Place B - Bato Leyte Branch', location = 'Bato, Leyte' WHERE id = 2");
+                if ($rowName !== 'Maasin City Branch') {
+                    $pdo->exec("UPDATE branches SET code = 'MAASIN', name = 'Maasin City Branch', location = 'Maasin City, Southern Leyte' WHERE id = 1");
+                    $pdo->exec("UPDATE branches SET code = 'BATO', name = 'Bato Leyte Branch', location = 'Bato, Leyte' WHERE id = 2");
+                    $pdo->exec("UPDATE services SET description = 'Deep ultrasonic scaling with fluoride varnish at Bato Leyte Branch.' WHERE branch_id = 2 AND name = 'Oral Prophylaxis & Fluoride'");
                 }
                 return;
             }
@@ -221,8 +222,8 @@ final class Database
                 ");
                 $pdo->exec("
                     INSERT INTO branches (id, code, name, location, is_active) VALUES
-                    (1, 'PLACE-A', 'Place A - Maasin City Branch', 'Maasin City, Southern Leyte', 1),
-                    (2, 'PLACE-B', 'Place B - Bato Leyte Branch', 'Bato, Leyte', 1)
+                    (1, 'MAASIN', 'Maasin City Branch', 'Maasin City, Southern Leyte', 1),
+                    (2, 'BATO', 'Bato Leyte Branch', 'Bato, Leyte', 1)
                     ON CONFLICT (code) DO NOTHING
                 ");
                 $pdo->exec("SELECT setval(pg_get_serial_sequence('branches', 'id'), (SELECT GREATEST(MAX(id), 2) FROM branches))");
@@ -244,8 +245,8 @@ final class Database
                 ");
                 $pdo->exec("
                     INSERT IGNORE INTO `branches` (`id`, `code`, `name`, `location`, `is_active`) VALUES
-                    (1, 'PLACE-A', 'Place A - Maasin City Branch', 'Maasin City, Southern Leyte', 1),
-                    (2, 'PLACE-B', 'Place B - Bato Leyte Branch', 'Bato, Leyte', 1)
+                    (1, 'MAASIN', 'Maasin City Branch', 'Maasin City, Southern Leyte', 1),
+                    (2, 'BATO', 'Bato Leyte Branch', 'Bato, Leyte', 1)
                 ");
 
                 try { $pdo->exec("ALTER TABLE `users` ADD COLUMN `branch_id` INT UNSIGNED NOT NULL DEFAULT 1"); } catch (Throwable $e) {}
@@ -292,7 +293,7 @@ final class Database
                     VALUES (2, :name, :desc, :dur, :price, 1)
                 ');
                 $branchBServices = [
-                    ['Oral Prophylaxis & Fluoride', 'Deep ultrasonic scaling with fluoride varnish at Place B.', 45, 1650.00],
+                    ['Oral Prophylaxis & Fluoride', 'Deep ultrasonic scaling with fluoride varnish at Bato Leyte Branch.', 45, 1650.00],
                     ['Surgical Wisdom Tooth Extraction', 'Minor oral surgery for impacted third molars.', 60, 4500.00],
                     ['Root Canal Therapy (Endodontics)', 'Specialized canal cleaning and obturation.', 90, 6800.00],
                     ['Cosmetic Laser Teeth Whitening', 'In-office LED chairside whitening session.', 60, 5500.00],

@@ -24,7 +24,7 @@ if ($switchBranchId) {
 
 $currentUser = $_SESSION['user'];
 $branchId    = (int) ($currentUser['branch_id'] ?? 1);
-$branchName  = $currentUser['branch_name'] ?? 'Place A - Maasin City Branch';
+$branchName  = $currentUser['branch_name'] ?? 'Maasin City Branch';
 
 if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     $action = $_POST['action'] ?? '';
@@ -247,12 +247,12 @@ $activeNav = 'overview';
                 </div>
 
                 <details class="text-xs">
-                    <summary class="cursor-pointer font-extrabold text-teal-600 hover:underline">+ Add New Clinic Branch (e.g., Place C)</summary>
+                    <summary class="cursor-pointer font-extrabold text-teal-600 hover:underline">+ Add New Clinic Branch (e.g., Sogod Branch)</summary>
                     <form method="POST" class="mt-3 flex flex-wrap items-center gap-2 bg-slate-50 p-3 rounded-2xl border border-slate-200">
                         <?= Security::csrfField() ?>
                         <input type="hidden" name="action" value="add_branch">
-                        <input type="text" name="code" placeholder="Code (PLACE-C)" required class="bg-white border border-slate-200 rounded-xl px-3 py-2">
-                        <input type="text" name="name" placeholder="Branch Name (Place C — South Branch)" required class="bg-white border border-slate-200 rounded-xl px-3 py-2">
+                        <input type="text" name="code" placeholder="Code (SOGOD)" required class="bg-white border border-slate-200 rounded-xl px-3 py-2">
+                        <input type="text" name="name" placeholder="Branch Name (Sogod Southern Leyte Branch)" required class="bg-white border border-slate-200 rounded-xl px-3 py-2">
                         <input type="text" name="location" placeholder="Location / Address" class="bg-white border border-slate-200 rounded-xl px-3 py-2">
                         <button type="submit" class="bg-teal-600 text-white font-bold px-4 py-2 rounded-xl hover:bg-teal-700">Create Branch</button>
                     </form>

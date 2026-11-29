@@ -85,8 +85,8 @@ final class AuthMiddleware
 
         if (!$branch) {
             $activeBranchId   = $userBranchId ?: 1;
-            $activeBranchName = $user['user_branch_name'] ?? 'Place A - Maasin City Branch';
-            $activeBranchCode = $user['user_branch_code'] ?? 'PLACE-A';
+            $activeBranchName = $user['user_branch_name'] ?? 'Maasin City Branch';
+            $activeBranchCode = $user['user_branch_code'] ?? 'MAASIN';
         } else {
             $activeBranchId   = (int) $branch['id'];
             $activeBranchName = $branch['name'];
@@ -185,8 +185,8 @@ final class AuthMiddleware
         // Lock non-admin users strictly to their database branch_id
         if ($liveUser['role_slug'] !== self::ROLE_ADMIN || empty($_SESSION['user']['branch_id'])) {
             $_SESSION['user']['branch_id']   = (int) ($liveUser['branch_id'] ?? 1);
-            $_SESSION['user']['branch_name'] = $liveUser['branch_name'] ?? 'Place A - Maasin City Branch';
-            $_SESSION['user']['branch_code'] = $liveUser['branch_code'] ?? 'PLACE-A';
+            $_SESSION['user']['branch_name'] = $liveUser['branch_name'] ?? 'Maasin City Branch';
+            $_SESSION['user']['branch_code'] = $liveUser['branch_code'] ?? 'MAASIN';
         } else {
             // Keep Admin's active branch name synced with DB
             $bStmt = $pdo->prepare('SELECT name, code FROM branches WHERE id = :id LIMIT 1');
