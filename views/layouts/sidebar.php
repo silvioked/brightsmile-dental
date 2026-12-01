@@ -32,6 +32,7 @@ if ($role === 'admin') {
         ['id' => 'pending',          'label' => 'Pending Approvals',    'href' => Security::url('/receptionist/appointments.php?status=Pending')],
         ['id' => 'confirmed',        'label' => 'Confirmed Schedule',   'href' => Security::url('/receptionist/appointments.php?status=Confirmed')],
         ['id' => 'walkin',           'label' => 'Walk-In Registration', 'href' => Security::url('/receptionist/appointments.php#walkin')],
+        ['id' => 'services_doctors', 'label' => 'Services & Doctors',   'href' => Security::url('/receptionist/appointments.php#services-doctors')],
         ['id' => 'register_patient', 'label' => 'Register Patient',     'href' => Security::url('/register.php')],
     ];
 } elseif ($role === 'dentist') {
@@ -80,15 +81,16 @@ if ($role === 'admin') {
         </div>
 
         <!-- Navigation Menu -->
-        <div class="space-y-1.5">
+        <div class="space-y-1.5" id="sidebarNavList">
             <div class="px-3 text-[11px] font-extrabold uppercase tracking-widest text-slate-500 mb-2">
                 Main Navigation
             </div>
             <?php foreach ($navItems as $item): ?>
                 <?php $isActive = ($activeNav === $item['id']); ?>
                 <a href="<?= Security::escape($item['href']) ?>"
-                   onclick="toggleSidebar(false)"
-                   class="flex items-center px-4 py-2.5 rounded-2xl text-sm font-semibold transition <?= $isActive ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-lg shadow-teal-600/25' : 'text-slate-400 hover:text-white hover:bg-white/5' ?>">
+                   data-nav-id="<?= Security::escape($item['id']) ?>"
+                   onclick="setActiveSidebarItem(this); toggleSidebar(false);"
+                   class="sidebar-nav-link flex items-center px-4 py-2.5 rounded-2xl text-sm font-semibold transition <?= $isActive ? 'bg-gradient-to-r from-teal-600 to-cyan-600 text-white shadow-lg shadow-teal-600/25' : 'text-slate-400 hover:text-white hover:bg-white/5' ?>">
                     <span><?= Security::escape($item['label']) ?></span>
                 </a>
             <?php endforeach; ?>
@@ -123,6 +125,35 @@ if ($role === 'admin') {
 </aside>
 
 <script>
+    const ACTIVE_NAV_CLASSES = ['bg-gradient-to-r', 'from-teal-600', 'to-cyan-600', 'text-white', 'shadow-lg', 'shadow-teal-600/25'];
+    const INACTIVE_NAV_CLASSES = ['text-slate-400', 'hover:text-white', 'hover:bg-white/5'];
+
+    function setActiveSidebarItem(activeEl) {
+        if (!activeEl) return;
+        document.querySelectorAll('.sidebar-nav-link').forEach((link) => {
+            link.classList.remove(...ACTIVE_NAV_CLASSES);
+            link.classList.add(...INACTIVE_NAV_CLASSES);
+        });
+        activeEl.classList.remove(...INACTIVE_NAV_CLASSES);
+        activeEl.classList.add(...ACTIVE_NAV_CLASSES);
+    }
+
+    function syncSidebarWithHash() {
+        const hash = window.location.hash;
+        if (!hash) return;
+        const links = document.querySelectorAll('.sidebar-nav-link');
+        for (const link of links) {
+            const href = link.getAttribute('href') || '';
+            if (href.endsWith(hash)) {
+                setActiveSidebarItem(link);
+                break;
+            }
+        }
+    }
+
+    window.addEventListener('DOMContentLoaded', syncSidebarWithHash);
+    window.addEventListener('hashchange', syncSidebarWithHash);
+
     function toggleSidebar(forceOpen) {
         const sidebar = document.getElementById('appSidebar');
         const backdrop = document.getElementById('sidebarBackdrop');
