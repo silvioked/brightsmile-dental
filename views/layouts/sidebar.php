@@ -20,11 +20,12 @@ $roleMeta = $roleLabels[$role] ?? $roleLabels['client'];
 $navItems = [];
 if ($role === 'admin') {
     $navItems = [
-        ['id' => 'overview',         'label' => 'Analytics Overview',   'href' => Security::url('/admin/dashboard.php#overview')],
-        ['id' => 'services',         'label' => 'Dental Services',      'href' => Security::url('/admin/dashboard.php#services')],
-        ['id' => 'staff',            'label' => 'Staff & Dentists',     'href' => Security::url('/admin/dashboard.php#staff')],
-        ['id' => 'register_patient', 'label' => 'Register Patient',     'href' => Security::url('/register.php')],
-        ['id' => 'queue',            'label' => 'Appointment Queue',    'href' => Security::url('/receptionist/appointments.php')],
+        ['id' => 'overview',           'label' => 'Analytics Overview',   'href' => Security::url('/admin/dashboard.php#overview')],
+        ['id' => 'performance-trends', 'label' => 'Performance & Trends', 'href' => Security::url('/admin/dashboard.php#performance-trends')],
+        ['id' => 'services',           'label' => 'Dental Services',      'href' => Security::url('/admin/dashboard.php#services')],
+        ['id' => 'staff',              'label' => 'Staff & Dentists',     'href' => Security::url('/admin/dashboard.php#staff')],
+        ['id' => 'register_patient',   'label' => 'Register Patient',     'href' => Security::url('/register.php')],
+        ['id' => 'queue',              'label' => 'Appointment Queue',    'href' => Security::url('/receptionist/appointments.php')],
     ];
 } elseif ($role === 'receptionist') {
     $navItems = [

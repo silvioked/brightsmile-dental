@@ -237,6 +237,130 @@ $staffStmt = $pdo->prepare("
 $staffStmt->execute([':branch_id' => $branchId]);
 $staffList = $staffStmt->fetchAll();
 
+// ============================================================================
+// Admin-Only Business Performance & Trends Analytics (MySQL & PostgreSQL Safe)
+// ============================================================================
+$analyticsStmt = $pdo->prepare('
+    SELECT a.appointment_date, a.status, a.booking_type, s.name AS service_name, s.price
+    FROM appointments a
+    INNER JOIN services s ON a.service_id = s.id
+    WHERE a.branch_id = :branch_id
+    ORDER BY a.appointment_date ASC
+');
+$analyticsStmt->execute([':branch_id' => $branchId]);
+$analyticsRows = $analyticsStmt->fetchAll();
+
+// 1. Initialize Last 6 Months buckets
+$monthlyLabels   = [];
+$monthlyRevenue  = [];
+$monthlyBookings = [];
+$monthlyKeys     = [];
+$nowFirstOfMonth = new DateTimeImmutable('first day of this month');
+for ($i = 5; $i >= 0; $i--) {
+    $mDate = $nowFirstOfMonth->modify("-{$i} months");
+    $mKey  = $mDate->format('Y-m');
+    $monthlyKeys[]          = $mKey;
+    $monthlyLabels[]        = $mDate->format('M Y');
+    $monthlyRevenue[$mKey]  = 0.0;
+    $monthlyBookings[$mKey] = 0;
+}
+
+// 2. Initialize Last 14 Days buckets
+$dailyLabels   = [];
+$dailyRevenue  = [];
+$dailyBookings = [];
+$dailyKeys     = [];
+$todayObj      = new DateTimeImmutable('today');
+for ($i = 13; $i >= 0; $i--) {
+    $dDate = $todayObj->modify("-{$i} days");
+    $dKey  = $dDate->format('Y-m-d');
+    $dailyKeys[]          = $dKey;
+    $dailyLabels[]        = $dDate->format('M j');
+    $dailyRevenue[$dKey]  = 0.0;
+    $dailyBookings[$dKey] = 0;
+}
+
+// 3. Status Distribution, Service Revenue, & Business Ratios
+$statusCounts = [
+    'Completed'   => 0,
+    'Confirmed'   => 0,
+    'Pending'     => 0,
+    'Rescheduled' => 0,
+    'Cancelled'   => 0,
+];
+$serviceRevenueMap = [];
+$onlineCount       = 0;
+$walkInCount       = 0;
+
+foreach ($analyticsRows as $row) {
+    $aptDate = (string) ($row['appointment_date'] ?? '');
+    $status  = (string) ($row['status'] ?? 'Pending');
+    $price   = (float) ($row['price'] ?? 0);
+    $svcName = (string) ($row['service_name'] ?? 'Other');
+    $bType   = (string) ($row['booking_type'] ?? 'Online');
+
+    if (isset($statusCounts[$status])) {
+        $statusCounts[$status]++;
+    }
+    if ($bType === 'Walk-In') {
+        $walkInCount++;
+    } else {
+        $onlineCount++;
+    }
+
+    $mKey = substr($aptDate, 0, 7);
+    if (isset($monthlyBookings[$mKey])) {
+        $monthlyBookings[$mKey]++;
+        if ($status === 'Completed') {
+            $monthlyRevenue[$mKey] += $price;
+        }
+    }
+
+    if (isset($dailyBookings[$aptDate])) {
+        $dailyBookings[$aptDate]++;
+        if ($status === 'Completed') {
+            $dailyRevenue[$aptDate] += $price;
+        }
+    }
+
+    if ($status === 'Completed') {
+        $serviceRevenueMap[$svcName] = ($serviceRevenueMap[$svcName] ?? 0.0) + $price;
+    }
+}
+
+arsort($serviceRevenueMap);
+$topServiceNames   = array_slice(array_keys($serviceRevenueMap), 0, 6);
+$topServiceRevenue = array_values(array_slice($serviceRevenueMap, 0, 6));
+
+$totalApts        = count($analyticsRows);
+$completedTotal   = $statusCounts['Completed'];
+$cancelledTotal   = $statusCounts['Cancelled'];
+$completionRate   = $totalApts > 0 ? round(($completedTotal / $totalApts) * 100, 1) : 0.0;
+$cancellationRate = $totalApts > 0 ? round(($cancelledTotal / $totalApts) * 100, 1) : 0.0;
+$avgRevenueVisit  = $completedTotal > 0 ? ((float) $revenue / $completedTotal) : 0.0;
+$onlineSharePct   = $totalApts > 0 ? round(($onlineCount / $totalApts) * 100, 1) : 0.0;
+
+$chartPayload = [
+    'monthly' => [
+        'labels'   => $monthlyLabels,
+        'revenue'  => array_values($monthlyRevenue),
+        'bookings' => array_values($monthlyBookings),
+    ],
+    'daily' => [
+        'labels'   => $dailyLabels,
+        'revenue'  => array_values($dailyRevenue),
+        'bookings' => array_values($dailyBookings),
+    ],
+    'statuses' => [
+        'labels' => array_keys($statusCounts),
+        'counts' => array_values($statusCounts),
+    ],
+    'services' => [
+        'labels'  => $topServiceNames,
+        'revenue' => $topServiceRevenue,
+    ],
+];
+
 $activeNav = 'overview';
 ?>
 <!DOCTYPE html>
@@ -246,6 +370,7 @@ $activeNav = 'overview';
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Admin Console — BrightSmile Dental Clinic</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.7/dist/chart.umd.min.js"></script>
     <link rel="preconnect" href="https://fonts.googleapis.com">
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
     <link href="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
@@ -343,6 +468,98 @@ $activeNav = 'overview';
                 <div class="bg-gradient-to-br from-teal-600 to-cyan-700 text-white p-6 rounded-3xl shadow-lg shadow-teal-600/20">
                     <div class="text-xs text-teal-100 uppercase font-extrabold tracking-wider">Branch Revenue</div>
                     <div class="text-3xl font-extrabold mt-1">₱<?= number_format((float) $revenue, 2) ?></div>
+                </div>
+            </section>
+
+            <!-- Admin-Only Business Performance & Trends Visual Report -->
+            <section id="performance-trends" class="space-y-6">
+                <div class="grid grid-cols-1 xl:grid-cols-12 gap-6 sm:gap-8">
+                    <!-- Main Trend Chart: Revenue & Booking Volume -->
+                    <div class="xl:col-span-8 bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-6">
+                        <div class="flex flex-wrap items-start justify-between gap-4">
+                            <div>
+                                <span class="text-[11px] font-bold uppercase tracking-widest text-teal-700 bg-teal-50 border border-teal-200 px-3 py-1 rounded-full">
+                                    Admin Report
+                                </span>
+                                <h2 class="text-lg sm:text-xl font-extrabold text-slate-900 mt-2">
+                                    Business Performance &amp; Revenue Trends
+                                </h2>
+                                <p class="text-xs text-slate-500 mt-0.5">
+                                    Completed revenue (PHP) vs. total appointment volume for <strong><?= Security::escape($branchName) ?></strong>
+                                </p>
+                            </div>
+
+                            <!-- Time Range Switcher -->
+                            <div class="inline-flex rounded-xl bg-slate-100 p-1 border border-slate-200/80 text-xs font-bold">
+                                <button type="button" id="btnRangeMonthly" onclick="switchTrendRange('monthly')"
+                                        class="px-3.5 py-1.5 rounded-lg bg-slate-900 text-white shadow-sm transition">
+                                    Last 6 Months
+                                </button>
+                                <button type="button" id="btnRangeDaily" onclick="switchTrendRange('daily')"
+                                        class="px-3.5 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+                                    Last 14 Days
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="relative w-full h-72 sm:h-80">
+                            <canvas id="businessTrendChart"></canvas>
+                        </div>
+
+                        <!-- Key Performance Ratios Strip -->
+                        <div class="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-4 border-t border-slate-100">
+                            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Completion Rate</div>
+                                <div class="text-lg font-extrabold text-emerald-600 mt-0.5"><?= number_format($completionRate, 1) ?>%</div>
+                            </div>
+                            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Cancellation Rate</div>
+                                <div class="text-lg font-extrabold text-rose-600 mt-0.5"><?= number_format($cancellationRate, 1) ?>%</div>
+                            </div>
+                            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Avg. Revenue / Visit</div>
+                                <div class="text-lg font-extrabold text-slate-900 mt-0.5">₱<?= number_format($avgRevenueVisit, 2) ?></div>
+                            </div>
+                            <div class="p-3 rounded-2xl bg-slate-50 border border-slate-200/70">
+                                <div class="text-[11px] font-bold uppercase tracking-wider text-slate-400">Online Booking Share</div>
+                                <div class="text-lg font-extrabold text-teal-600 mt-0.5"><?= number_format($onlineSharePct, 1) ?>%</div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Secondary Breakdown Card: Status Distribution / Top Services -->
+                    <div class="xl:col-span-4 bg-white p-6 sm:p-8 rounded-3xl border border-slate-200/80 shadow-sm flex flex-col justify-between space-y-5">
+                        <div class="space-y-3">
+                            <div>
+                                <h2 class="text-lg font-extrabold text-slate-900">Performance Breakdown</h2>
+                                <p class="text-xs text-slate-500">Appointment outcomes &amp; top earning procedures</p>
+                            </div>
+
+                            <div class="inline-flex w-full rounded-xl bg-slate-100 p-1 border border-slate-200/80 text-xs font-bold">
+                                <button type="button" id="btnBreakdownStatus" onclick="switchBreakdown('status')"
+                                        class="flex-1 py-1.5 rounded-lg bg-slate-900 text-white shadow-sm transition">
+                                    By Status
+                                </button>
+                                <button type="button" id="btnBreakdownServices" onclick="switchBreakdown('services')"
+                                        class="flex-1 py-1.5 rounded-lg text-slate-600 hover:text-slate-900 transition">
+                                    Top Services
+                                </button>
+                            </div>
+                        </div>
+
+                        <div class="relative w-full h-64 flex items-center justify-center">
+                            <canvas id="breakdownChart"></canvas>
+                            <div id="breakdownEmptyState" class="hidden text-center px-4">
+                                <p class="text-sm font-bold text-slate-600">No data recorded yet</p>
+                                <p class="text-xs text-slate-400 mt-1">Completed appointments will populate this breakdown automatically.</p>
+                            </div>
+                        </div>
+
+                        <div class="pt-4 border-t border-slate-100 flex items-center justify-between text-xs text-slate-500">
+                            <span>Total Branch Bookings</span>
+                            <span class="font-extrabold text-slate-900"><?= (int) $totalApts ?> Records</span>
+                        </div>
+                    </div>
                 </div>
             </section>
 
@@ -523,5 +740,286 @@ $activeNav = 'overview';
             </div>
         </main>
     </div>
+
+    <script>
+        const CLINIC_ANALYTICS = <?= json_encode($chartPayload, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT) ?>;
+
+        let trendChartInstance = null;
+        let breakdownChartInstance = null;
+
+        function renderTrendChart(rangeKey) {
+            const ctx = document.getElementById('businessTrendChart');
+            if (!ctx || typeof Chart === 'undefined') return;
+
+            const dataset = CLINIC_ANALYTICS[rangeKey] || CLINIC_ANALYTICS.monthly;
+            if (trendChartInstance) {
+                trendChartInstance.destroy();
+            }
+
+            const chartCtx = ctx.getContext('2d');
+            const gradient = chartCtx.createLinearGradient(0, 0, 0, 300);
+            gradient.addColorStop(0, 'rgba(13, 148, 136, 0.30)');
+            gradient.addColorStop(1, 'rgba(13, 148, 136, 0.01)');
+
+            trendChartInstance = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: dataset.labels,
+                    datasets: [
+                        {
+                            type: 'line',
+                            label: 'Completed Revenue (PHP)',
+                            data: dataset.revenue,
+                            borderColor: '#0d9488',
+                            backgroundColor: gradient,
+                            borderWidth: 3,
+                            pointBackgroundColor: '#0f766e',
+                            pointBorderColor: '#ffffff',
+                            pointBorderWidth: 2,
+                            pointRadius: 4,
+                            pointHoverRadius: 6,
+                            fill: true,
+                            tension: 0.35,
+                            yAxisID: 'yRevenue',
+                            order: 1
+                        },
+                        {
+                            type: 'bar',
+                            label: 'Total Appointments',
+                            data: dataset.bookings,
+                            backgroundColor: 'rgba(15, 23, 42, 0.14)',
+                            hoverBackgroundColor: 'rgba(15, 23, 42, 0.28)',
+                            borderRadius: 8,
+                            maxBarThickness: 32,
+                            yAxisID: 'yBookings',
+                            order: 2
+                        }
+                    ]
+                },
+                options: {
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    interaction: { mode: 'index', intersect: false },
+                    plugins: {
+                        legend: {
+                            position: 'top',
+                            align: 'end',
+                            labels: {
+                                usePointStyle: true,
+                                boxWidth: 8,
+                                font: { family: 'Plus Jakarta Sans', size: 11, weight: '700' },
+                                color: '#475569'
+                            }
+                        },
+                        tooltip: {
+                            backgroundColor: '#0f172a',
+                            titleFont: { family: 'Plus Jakarta Sans', size: 12, weight: '700' },
+                            bodyFont: { family: 'Plus Jakarta Sans', size: 12 },
+                            padding: 12,
+                            cornerRadius: 12,
+                            callbacks: {
+                                label: function (context) {
+                                    if (context.dataset.yAxisID === 'yRevenue') {
+                                        return ' Revenue: ₱' + Number(context.parsed.y || 0).toLocaleString('en-PH', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+                                    }
+                                    return ' Appointments: ' + (context.parsed.y || 0);
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            grid: { display: false },
+                            ticks: { font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }, color: '#64748b' }
+                        },
+                        yRevenue: {
+                            type: 'linear',
+                            position: 'left',
+                            beginAtZero: true,
+                            grid: { color: 'rgba(148, 163, 184, 0.16)' },
+                            ticks: {
+                                font: { family: 'Plus Jakarta Sans', size: 11 },
+                                color: '#0f766e',
+                                callback: (v) => '₱' + Number(v).toLocaleString('en-PH')
+                            }
+                        },
+                        yBookings: {
+                            type: 'linear',
+                            position: 'right',
+                            beginAtZero: true,
+                            grid: { drawOnChartArea: false },
+                            ticks: {
+                                stepSize: 1,
+                                precision: 0,
+                                font: { family: 'Plus Jakarta Sans', size: 11 },
+                                color: '#64748b'
+                            }
+                        }
+                    }
+                }
+            });
+        }
+
+        function switchTrendRange(rangeKey) {
+            const btnMonthly = document.getElementById('btnRangeMonthly');
+            const btnDaily   = document.getElementById('btnRangeDaily');
+            const activeCls  = ['bg-slate-900', 'text-white', 'shadow-sm'];
+            const idleCls    = ['text-slate-600', 'hover:text-slate-900'];
+
+            if (rangeKey === 'daily') {
+                btnDaily.classList.add(...activeCls);
+                btnDaily.classList.remove(...idleCls);
+                btnMonthly.classList.remove(...activeCls);
+                btnMonthly.classList.add(...idleCls);
+            } else {
+                btnMonthly.classList.add(...activeCls);
+                btnMonthly.classList.remove(...idleCls);
+                btnDaily.classList.remove(...activeCls);
+                btnDaily.classList.add(...idleCls);
+            }
+            renderTrendChart(rangeKey);
+        }
+
+        function renderBreakdownChart(mode) {
+            const canvas = document.getElementById('breakdownChart');
+            const emptyState = document.getElementById('breakdownEmptyState');
+            if (!canvas || typeof Chart === 'undefined') return;
+
+            if (breakdownChartInstance) {
+                breakdownChartInstance.destroy();
+                breakdownChartInstance = null;
+            }
+
+            if (mode === 'services') {
+                const labels = CLINIC_ANALYTICS.services.labels || [];
+                const values = CLINIC_ANALYTICS.services.revenue || [];
+                const hasData = values.some((v) => Number(v) > 0);
+
+                if (!hasData) {
+                    canvas.classList.add('hidden');
+                    emptyState.classList.remove('hidden');
+                    return;
+                }
+                canvas.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+
+                breakdownChartInstance = new Chart(canvas, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Revenue (PHP)',
+                            data: values,
+                            backgroundColor: '#0d9488',
+                            hoverBackgroundColor: '#0f766e',
+                            borderRadius: 8,
+                            barThickness: 18
+                        }]
+                    },
+                    options: {
+                        indexAxis: 'y',
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        plugins: {
+                            legend: { display: false },
+                            tooltip: {
+                                backgroundColor: '#0f172a',
+                                cornerRadius: 10,
+                                callbacks: {
+                                    label: (c) => ' ₱' + Number(c.parsed.x || 0).toLocaleString('en-PH', { minimumFractionDigits: 2 })
+                                }
+                            }
+                        },
+                        scales: {
+                            x: {
+                                beginAtZero: true,
+                                grid: { color: 'rgba(148, 163, 184, 0.15)' },
+                                ticks: {
+                                    font: { family: 'Plus Jakarta Sans', size: 10 },
+                                    callback: (v) => '₱' + Number(v).toLocaleString('en-PH')
+                                }
+                            },
+                            y: {
+                                grid: { display: false },
+                                ticks: { font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' }, color: '#334155' }
+                            }
+                        }
+                    }
+                });
+            } else {
+                const labels = CLINIC_ANALYTICS.statuses.labels || [];
+                const counts = CLINIC_ANALYTICS.statuses.counts || [];
+                const hasData = counts.some((v) => Number(v) > 0);
+
+                if (!hasData) {
+                    canvas.classList.add('hidden');
+                    emptyState.classList.remove('hidden');
+                    return;
+                }
+                canvas.classList.remove('hidden');
+                emptyState.classList.add('hidden');
+
+                breakdownChartInstance = new Chart(canvas, {
+                    type: 'doughnut',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            data: counts,
+                            backgroundColor: ['#0d9488', '#0284c7', '#f59e0b', '#6366f1', '#f43f5e'],
+                            borderWidth: 2,
+                            borderColor: '#ffffff',
+                            hoverOffset: 6
+                        }]
+                    },
+                    options: {
+                        responsive: true,
+                        maintainAspectRatio: false,
+                        cutout: '64%',
+                        plugins: {
+                            legend: {
+                                position: 'bottom',
+                                labels: {
+                                    usePointStyle: true,
+                                    boxWidth: 8,
+                                    padding: 12,
+                                    font: { family: 'Plus Jakarta Sans', size: 11, weight: '600' },
+                                    color: '#475569'
+                                }
+                            },
+                            tooltip: {
+                                backgroundColor: '#0f172a',
+                                cornerRadius: 10
+                            }
+                        }
+                    }
+                });
+            }
+        }
+
+        function switchBreakdown(mode) {
+            const btnStatus   = document.getElementById('btnBreakdownStatus');
+            const btnServices = document.getElementById('btnBreakdownServices');
+            const activeCls   = ['bg-slate-900', 'text-white', 'shadow-sm'];
+            const idleCls     = ['text-slate-600', 'hover:text-slate-900'];
+
+            if (mode === 'services') {
+                btnServices.classList.add(...activeCls);
+                btnServices.classList.remove(...idleCls);
+                btnStatus.classList.remove(...activeCls);
+                btnStatus.classList.add(...idleCls);
+            } else {
+                btnStatus.classList.add(...activeCls);
+                btnStatus.classList.remove(...idleCls);
+                btnServices.classList.remove(...activeCls);
+                btnServices.classList.add(...idleCls);
+            }
+            renderBreakdownChart(mode);
+        }
+
+        window.addEventListener('DOMContentLoaded', () => {
+            renderTrendChart('monthly');
+            renderBreakdownChart('status');
+        });
+    </script>
 </body>
 </html>
